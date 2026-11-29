@@ -36,7 +36,7 @@ Soft Serve is a personal Git server under the owner's control, reached only thro
 - **Access rules:** pages follow Soft Serve's access levels. Private and hidden repositories, and anything the viewer can't read, stay out of view.
 - **Current state, not commitments:** today the pages are read-only and use no JavaScript, with a strict CSP (`default-src 'none'`). The owner hasn't made either one a rule. Writes from the web, or scripts on the pages, are open decisions.
 - Templates and CSS are embedded in the Go binary (`pkg/web/ui_templates`, `pkg/web/ui_static`). Syntax highlighting is Chroma's `github` and `github-dark` styles.
-- Releases are built by hand on the fork. Charm's release pipeline and its Docker, Homebrew and package channels aren't available.
+- Releases are built by the fork's own `release` workflow when a `v*.*.*` tag is pushed (`scripts/release-build.sh`, which also runs by hand). It makes a draft release with the archives and checksums; the notes are written by hand before publishing. Charm's release pipeline and its Docker, Homebrew and package channels aren't available.
 
 ## Brand Commitments
 
