@@ -1,13 +1,20 @@
-/* Soft Serve's web view. No script; light and dark. */
+/* Soft Serve's web view. No script; light and dark.
+
+   Behind Outpost's gateway the pages also link /.outpost/theme.css, the
+   operator's theme as --op-* properties (outpost-service-spec.md §18), and
+   the palette below reads them. Soft Serve's own values, the --ss-* ones,
+   are every fallback, so without Outpost the pages look as they always
+   have. The tokens the theme has no counterpart for (diff colours, issue
+   statuses) stay Soft Serve's own, in both renditions. */
 
 :root {
-  --bg: #fbfaf8;
-  --surface: #ffffff;
-  --text: #1f1d1a;
-  --muted: #6b665e;
-  --line: #e6e2db;
-  --field-border: #8f897f; /* 3:1 on --bg and --surface, for form fields */
-  --accent: #6d3fd8;
+  --ss-bg: #fbfaf8;
+  --ss-surface: #ffffff;
+  --ss-text: #1f1d1a;
+  --ss-muted: #6b665e;
+  --ss-line: #e6e2db;
+  --ss-field-border: #8f897f; /* 3:1 on --bg and --surface, for form fields */
+  --ss-accent: #6d3fd8;
   --accent-soft: #f1ecfd;
   --add: #1a7f37;
   --add-bg: #e8f6ec;
@@ -17,10 +24,7 @@
   /* Issue statuses: what's moving is yellow, review green, done the accent. */
   --st-progress: #8f5b00; /* 5.6:1 on white, for "Started" as text too */
   --st-review: #1a7f37;
-  --st-done: #6d3fd8;
-  --radius: 8px;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ss-st-done: #6d3fd8;
   /* Type roles, smallest first. Code is set at --text-meta throughout. */
   --text-micro: 0.75rem;     /* badges, column labels, chart captions */
   --text-meta: 0.8125rem;    /* metadata, hints, notes, code */
@@ -32,18 +36,21 @@
   --text-display: 1.375rem;  /* a page's own heading, a repository's name */
   --weight-label: 500;
   --weight-strong: 600;
-  color-scheme: light dark;
 }
+/* Outpost's theme sets its own color-scheme; :where() leaves it the win. */
+:where(:root) { color-scheme: light dark; }
 
+/* The dark rendition follows the device, unless the theme Outpost names
+   in X-Outpost-Theme is fixed to one (data-outpost on <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141311;
-    --surface: #1c1b18;
-    --text: #ece9e3;
-    --muted: #9c968c;
-    --line: #2e2c28;
-    --field-border: #76716a;
-    --accent: #b49cff;
+  :root:not([data-outpost="light"]) {
+    --ss-bg: #141311;
+    --ss-surface: #1c1b18;
+    --ss-text: #ece9e3;
+    --ss-muted: #9c968c;
+    --ss-line: #2e2c28;
+    --ss-field-border: #76716a;
+    --ss-accent: #b49cff;
     --accent-soft: #2a2340;
     --add: #56d364;
     --add-bg: #12261a;
@@ -52,9 +59,53 @@
     --hunk: #a5a0ff;
     --st-progress: #e3b341;
     --st-review: #56d364;
-    --st-done: #b49cff;
+    --ss-st-done: #b49cff;
   }
 }
+:root[data-outpost="dark"] {
+  --ss-bg: #141311;
+  --ss-surface: #1c1b18;
+  --ss-text: #ece9e3;
+  --ss-muted: #9c968c;
+  --ss-line: #2e2c28;
+  --ss-field-border: #76716a;
+  --ss-accent: #b49cff;
+  --accent-soft: #2a2340;
+  --add: #56d364;
+  --add-bg: #12261a;
+  --del: #ff7b72;
+  --del-bg: #2d1515;
+  --hunk: #a5a0ff;
+  --st-progress: #e3b341;
+  --st-review: #56d364;
+  --ss-st-done: #b49cff;
+}
+
+/* What the rules below use: the theme's token, or Soft Serve's own. */
+:root {
+  --bg: var(--op-bg, var(--ss-bg));
+  --surface: var(--op-surface, var(--ss-surface));
+  --text: var(--op-text, var(--ss-text));
+  --muted: var(--op-text-dim, var(--ss-muted));
+  --line: var(--op-rule, var(--ss-line));
+  --field-border: var(--op-field-edge, var(--ss-field-border));
+  --accent: var(--op-accent, var(--ss-accent));
+  --on-accent: var(--op-on-accent, var(--ss-surface));
+  --st-done: var(--op-accent, var(--ss-st-done));
+  /* One lamp: the focus ring is the theme's focus colour, nothing else. */
+  --focus: var(--op-focus, var(--ss-accent));
+  /* Red means down: errors and destructive actions, never a diff's
+     removed lines, which keep --del. */
+  --danger: var(--op-danger-ink, var(--del));
+  --on-danger: var(--op-bg, var(--ss-surface));
+  --radius: var(--op-radius, 8px);
+  --pill: var(--op-radius-pill, 999px);
+  --mono: var(--op-font-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace);
+  --sans: var(--op-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+}
+/* Selected and matched things are a wash of the theme's accent, which has
+   no soft partner of its own. */
+:root[data-outpost] { --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 
 * { box-sizing: border-box; }
 
@@ -69,7 +120,7 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 a:focus-visible, button:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -82,7 +133,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
   padding: 8px 14px;
   border-radius: var(--radius);
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
   font-weight: var(--weight-strong);
 }
 .skip:focus { top: 8px; text-decoration: none; }
@@ -113,7 +164,7 @@ main {
 .site .who { color: var(--muted); font-size: var(--text-ui); white-space: nowrap; }
 /* Administration is a place, not a name: a pill, so it doesn't read as a
    second copy of the username beside it. */
-.site .adminlink { padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-meta); }
+.site .adminlink { padding: 1px 9px; border: 1px solid var(--line); border-radius: var(--pill); font-size: var(--text-meta); }
 .site .adminlink[aria-current] { border-color: var(--accent); color: var(--text); text-decoration: none; }
 @media (hover: hover) { .site a.adminlink:hover { border-color: var(--accent); color: var(--text); text-decoration: none; } }
 .site .adminlink[aria-current] { background: var(--accent-soft); font-weight: var(--weight-strong); }
@@ -150,7 +201,7 @@ button.link:hover { text-decoration: underline; }
   display: inline-block;
   padding: 0 7px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--pill);
   font-size: var(--text-micro);
   font-weight: var(--weight-label);
   line-height: 20px;
@@ -259,7 +310,7 @@ pre.plain.commands > span { display: block; padding-left: 2ch; text-indent: -2ch
   font-size: var(--text-meta);
   padding: 2px 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--pill);
   border-bottom: 1px solid var(--line);
   margin-bottom: 4px;
   color: var(--text);
@@ -532,7 +583,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .sig { font-weight: var(--weight-strong); }
 .sig.verified { color: var(--add); }
-.sig.bad { color: var(--del); }
+.sig.bad { color: var(--danger); }
 .sig .ic { --ic: var(--ic-m); width: var(--ic); height: var(--ic); margin-right: 4px; vertical-align: -3px; }
 
 /* Refs */
@@ -569,7 +620,7 @@ input[type="search"], .compareform input {
   min-width: 0;
 }
 ::placeholder { color: var(--muted); opacity: 1; }
-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 button[type="submit"]:not(.link) {
   font: inherit;
   font-size: var(--text-ui);
@@ -578,7 +629,7 @@ button[type="submit"]:not(.link) {
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
   cursor: pointer;
 }
 @media (hover: hover) { button[type="submit"]:not(.link):hover { filter: brightness(1.08); } }
@@ -597,7 +648,7 @@ form.search input { flex: 1; }
 .compareform label { display: grid; gap: 4px; font-size: var(--text-meta); color: var(--muted); flex: 1 1 180px; }
 .compareform input { font-family: var(--mono); font-size: var(--text-meta); }
 .compareform .dots { color: var(--muted); padding-bottom: 8px; }
-.formerror { margin: -4px 0 16px; color: var(--del); font-size: var(--text-ui); }
+.formerror { margin: -4px 0 16px; color: var(--danger); font-size: var(--text-ui); }
 .summaryline { margin: 0 0 14px; font-size: var(--text-ui); }
 .compared { margin-top: 20px; }
 .summaryline code { font-size: var(--text-meta); }
@@ -727,19 +778,19 @@ a.button {
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
   white-space: nowrap;
 }
 @media (hover: hover) { a.button:hover { filter: brightness(1.08); text-decoration: none; } }
 a.button.secondary { background: var(--surface); border-color: var(--field-border); color: var(--text); }
 @media (hover: hover) { a.button.secondary:hover { filter: none; border-color: var(--accent); } }
 /* The way in to a delete is outlined; only the last step is filled. */
-a.button.danger { background: var(--surface); border-color: var(--del); color: var(--del); }
-@media (hover: hover) { a.button.danger:hover { filter: none; background: var(--del); color: var(--surface); } }
-button[type="submit"].danger:not(.link) { background: var(--del); border-color: var(--del); color: var(--surface); }
+a.button.danger { background: var(--surface); border-color: var(--danger); color: var(--danger); }
+@media (hover: hover) { a.button.danger:hover { filter: none; background: var(--danger); color: var(--on-danger); } }
+button[type="submit"].danger:not(.link) { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 /* Until the name typed matches, the confirming button stays outlined too. */
-form:has(input[name="confirm"]:invalid) button[type="submit"].danger { background: var(--surface); color: var(--del); }
-a.danger:not(.button), button.link.danger { color: var(--del); }
+form:has(input[name="confirm"]:invalid) button[type="submit"].danger { background: var(--surface); color: var(--danger); }
+a.danger:not(.button), button.link.danger { color: var(--danger); }
 
 form.manage { max-width: 40rem; margin: 0 0 24px; }
 form.manage fieldset, fieldset.events {
@@ -776,7 +827,7 @@ input[type="text"], input[type="url"], input[type="password"], input[type="date"
   box-sizing: border-box;
   height: 2.375rem;
 }
-select:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+select:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; font-size: var(--text-ui); }
 form.inline { max-width: 40rem; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: end; margin: 0 0 8px; }
 form.inline label.field { flex: 1 1 12rem; margin: 0; }
@@ -788,7 +839,7 @@ a.rowaction { font-size: var(--text-ui); white-space: nowrap; }
 .manage-section h2, .refs h2 + .formerror { margin-top: 0; }
 .manage-section h2 { font-size: var(--text-lead); margin: 0 0 8px; }
 .manage-section .note { margin: 0 0 10px; }
-.manage-section.danger h2 { color: var(--del); }
+.manage-section.danger h2 { color: var(--danger); }
 /* A list and the form that adds to it are one group, at the form's
    width; a rule separates one group from the next, never a list from its
    own form. */
@@ -799,7 +850,7 @@ a.rowaction { font-size: var(--text-ui); white-space: nowrap; }
 .confirm h1 { font-size: var(--text-heading); margin: 12px 0 8px; }
 .confirm .what { font-size: var(--text-ui); overflow-wrap: anywhere; }
 .badge.ok { color: var(--add); border-color: var(--add); }
-.badge.bad { color: var(--del); border-color: var(--del); }
+.badge.bad { color: var(--danger); border-color: var(--danger); }
 .delivery h3 { font-size: var(--text-ui); margin: 18px 0 6px; }
 
 /* Your account */
@@ -815,7 +866,7 @@ textarea {
   min-width: 0;
   resize: vertical;
 }
-textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .refs .meta code.key { font-size: var(--text-micro); overflow-wrap: anywhere; }
 .newtoken { max-width: 40rem; margin: 0 0 24px; border-color: var(--add); }
 .newtoken h2 { font-size: var(--text-lead); margin: 12px 0 6px; overflow-wrap: anywhere; }
@@ -883,7 +934,7 @@ pre.payload { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px 
   .tablinks > a, .tabs > a { flex: none; }
   /* Where it is supported, open the row scrolled to the current tab. */
   .tablinks > a[aria-current="page"] { scroll-initial-target: nearest; }
-  :is(.tabs, .tablinks) > a { padding: 4px 11px; margin: 0; border: 1px solid var(--line); border-radius: 999px; }
+  :is(.tabs, .tablinks) > a { padding: 4px 11px; margin: 0; border: 1px solid var(--line); border-radius: var(--pill); }
   :is(.tabs, .tablinks) > a[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent); }
   .tabs .grow { display: none; }
   .tabs .ref { margin: 0; padding: 4px 11px; }
@@ -1060,7 +1111,7 @@ main {
 .issuefilter .filters > summary { display: inline-flex; align-items: center; gap: 6px; height: 2.375rem; padding: 0 12px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-weight: var(--weight-label); cursor: pointer; list-style: none; }
 .issuefilter .filters > summary::-webkit-details-marker { display: none; }
 .issuefilter .filters[open] > summary { border-color: var(--accent); }
-.fcount { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); font-size: var(--text-micro); }
+.fcount { padding: 0 6px; border-radius: var(--pill); background: var(--accent-soft); font-size: var(--text-micro); }
 .filterset { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; order: 1; }
 .ifoot { margin: 20px 0 0; font-size: var(--text-ui); }
 .ifoot a { color: var(--muted); }
@@ -1089,11 +1140,11 @@ main {
   .irow:hover { background: var(--bg); }
   .irow .ititle:hover { text-decoration: none; }
 }
-.irow:has(.ititle:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.irow:has(.ititle:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .irow .ititle:focus-visible { outline: 0; }
 .imeta { flex: none; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-meta); white-space: nowrap; }
 .imeta time { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
-.ilabel { display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-micro); color: var(--text); white-space: nowrap; }
+.ilabel { display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--pill); font-size: var(--text-micro); color: var(--text); white-space: nowrap; }
 .irepo { font-family: var(--mono); }
 .icount { display: inline-flex; align-items: center; gap: 3px; }
 .iassignee { max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
@@ -1177,7 +1228,7 @@ main {
 .projname { font-size: var(--text-lead); font-weight: var(--weight-strong); color: var(--text); overflow-wrap: anywhere; }
 .projname::after { content: ""; position: absolute; inset: 0; }
 @media (hover: hover) { .projlist li:hover { background: var(--bg); } .projname:hover { text-decoration: none; } }
-.projlist li:has(.projname:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.projlist li:has(.projname:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .projname:focus-visible { outline: 0; }
 .projmain .meta { margin: 2px 0 0; color: var(--muted); font-size: var(--text-meta); }
 .progress { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-meta); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1215,14 +1266,14 @@ main {
 .qlist button.qitem[type="submit"] { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: var(--text-ui); font-weight: 400; text-align: left; cursor: pointer; filter: none; }
 .qlist button.qitem[type="submit"][aria-current="true"] { font-weight: var(--weight-strong); background: var(--accent-soft); }
 @media (hover: hover) { .qlist button.qitem[type="submit"]:hover { background: var(--bg); filter: none; } }
-.qlist button.qitem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.qlist button.qitem:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .bcard .qlist { left: auto; right: -6px; }
 /* The board scrolls sideways, so its first column's menus open rightward
    rather than being cut off at its left edge. */
 .bcol:first-child .bcard .qlist { left: -6px; right: auto; }
 
 .board { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(11.5rem, 1fr); gap: 12px; overflow-x: auto; padding: 0 0 12px; margin: 0 0 8px; overscroll-behavior-x: contain; }
-.board:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+.board:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius); }
 .bcol { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .bcol.over { border-color: var(--accent); }
 .bcol-head { display: flex; align-items: center; gap: 8px; margin: 2px 4px 8px; font-size: var(--text-ui); font-weight: var(--weight-strong); }
@@ -1239,7 +1290,7 @@ main {
 .bcard .ititle { color: var(--text); font-size: var(--text-ui); line-height: 1.4; overflow-wrap: anywhere; }
 .bcard .ititle::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 @media (hover: hover) { .bcard:hover { border-color: var(--field-border); } .bcard .ititle:hover { text-decoration: none; } }
-.bcard:has(.ititle:focus-visible) { outline: 2px solid var(--accent); outline-offset: -1px; }
+.bcard:has(.ititle:focus-visible) { outline: 2px solid var(--focus); outline-offset: -1px; }
 .bcard .ititle:focus-visible { outline: 0; }
 .bcard .imeta { flex-wrap: wrap; white-space: normal; gap: 6px; }
 .iproject { color: var(--muted); }
@@ -1265,7 +1316,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border: 1px solid
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; margin: 0; padding: 9px 16px; border: 1px solid var(--add); border-radius: var(--radius); background: var(--add-bg); color: var(--text); font-size: var(--text-ui); box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); }
 .keyhint { margin: 24px 0 0; color: var(--muted); font-size: var(--text-meta); }
 .toast .link { margin-left: 6px; font-weight: var(--weight-strong); }
-.toast.bad { border-color: var(--del); background: var(--del-bg); }
+.toast.bad { border-color: var(--danger); background: var(--del-bg); }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1); } }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 

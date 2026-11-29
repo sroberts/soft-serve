@@ -188,14 +188,41 @@ var (
 func highlightCSS() []byte {
 	codeCSSOnce.Do(func() {
 		// Each scheme gets only its own rules: a dark style layered over a
-		// light one keeps the light colours for tokens it doesn't name.
+		// light one keeps the light colours for tokens it doesn't name. The
+		// scheme is the device's, unless Outpost's theme fixes one (see
+		// themeMode), when the code has to match the page it sits on. The
+		// scopes are in :where() so the rules weigh what they always have.
+		light, dark := chromaCSS("github"), chromaCSS("github-dark")
 		var buf bytes.Buffer
 		buf.WriteString("@media not all and (prefers-color-scheme: dark) {\n")
-		codeFormatter.WriteCSS(&buf, styles.Get("github")) //nolint:errcheck
+		buf.WriteString(scopeCSS(light, `:where(:root:not([data-outpost="dark"]))`))
 		buf.WriteString("}\n@media (prefers-color-scheme: dark) {\n")
-		codeFormatter.WriteCSS(&buf, styles.Get("github-dark")) //nolint:errcheck
+		buf.WriteString(scopeCSS(dark, `:where(:root:not([data-outpost="light"]))`))
 		buf.WriteString("}\n")
+		buf.WriteString(scopeCSS(light, `:where(:root[data-outpost="light"])`))
+		buf.WriteString(scopeCSS(dark, `:where(:root[data-outpost="dark"])`))
 		codeCSS = buf.Bytes()
 	})
 	return codeCSS
+}
+
+// chromaCSS is a Chroma style's rules, one to a line, each led by a comment
+// naming its token: "/* Keyword */ .chroma .k { ... }".
+func chromaCSS(style string) string {
+	var buf bytes.Buffer
+	codeFormatter.WriteCSS(&buf, styles.Get(style)) //nolint:errcheck
+	return buf.String()
+}
+
+// scopeCSS puts scope ahead of the selector of each rule in css, as
+// chromaCSS writes them.
+func scopeCSS(css, scope string) string {
+	var b strings.Builder
+	for _, line := range strings.SplitAfter(css, "\n") {
+		if c, rule, ok := strings.Cut(line, "*/ "); ok && strings.HasPrefix(c, "/*") {
+			line = c + "*/ " + scope + " " + rule
+		}
+		b.WriteString(line)
+	}
+	return b.String()
 }

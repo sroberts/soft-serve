@@ -1152,6 +1152,11 @@ by Git LFS are shown and served from Soft Serve's LFS store, not as pointers.
 Behind Outpost's gateway, pages and the API offer only the SSH clone URL:
 git over HTTPS would need a login the gateway doesn't pass through.
 
+Behind the gateway the pages also wear the operator's Outpost theme: they
+link `/.outpost/theme.css` and take their colours, fonts and corners from it,
+light or dark as the theme says, with Soft Serve's own look as the fallback.
+The SSH TUI keeps its own colours.
+
 ## The Soft Serve TUI
 
 <img src="https://stuff.charm.sh/soft-serve/soft-serve-demo-commit.png" width="750" alt="TUI example showing a diff">
