@@ -97,7 +97,10 @@
   /* Red means down: errors and destructive actions, never a diff's
      removed lines, which keep --del. */
   --danger: var(--op-danger-ink, var(--del));
-  --on-danger: var(--op-bg, var(--ss-surface));
+  /* A filled destructive button is the theme's danger plate, whose label
+     colour is guaranteed to read on it. */
+  --danger-fill: var(--op-danger-plate, var(--del));
+  --on-danger: var(--op-on-danger, var(--ss-surface));
   --radius: var(--op-radius, 8px);
   --pill: var(--op-radius-pill, 999px);
   --mono: var(--op-font-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace);
@@ -786,8 +789,8 @@ a.button.secondary { background: var(--surface); border-color: var(--field-borde
 @media (hover: hover) { a.button.secondary:hover { filter: none; border-color: var(--accent); } }
 /* The way in to a delete is outlined; only the last step is filled. */
 a.button.danger { background: var(--surface); border-color: var(--danger); color: var(--danger); }
-@media (hover: hover) { a.button.danger:hover { filter: none; background: var(--danger); color: var(--on-danger); } }
-button[type="submit"].danger:not(.link) { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+@media (hover: hover) { a.button.danger:hover { filter: none; background: var(--danger-fill); color: var(--on-danger); } }
+button[type="submit"].danger:not(.link) { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--on-danger); }
 /* Until the name typed matches, the confirming button stays outlined too. */
 form:has(input[name="confirm"]:invalid) button[type="submit"].danger { background: var(--surface); color: var(--danger); }
 a.danger:not(.button), button.link.danger { color: var(--danger); }
