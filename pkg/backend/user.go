@@ -192,7 +192,9 @@ func (d *Backend) User(ctx context.Context, username string) (proto.User, error)
 		if errors.Is(err, db.ErrRecordNotFound) {
 			return nil, proto.ErrUserNotFound
 		}
-		d.logger.Error("error finding user", "username", username, "error", err)
+		// Not the username: HTTP basic auth looks a user up by whatever
+		// was sent as the username, which may be an access token.
+		d.logger.Error("error finding user", "error", err)
 		return nil, err
 	}
 
@@ -289,7 +291,7 @@ func (d *Backend) UserByAccessToken(ctx context.Context, token string) (proto.Us
 		if errors.Is(err, db.ErrRecordNotFound) {
 			return nil, proto.ErrUserNotFound
 		}
-		d.logger.Error("failed to find user by access token", "err", err, "token", token)
+		d.logger.Error("failed to find user by access token", "err", err)
 		return nil, err
 	}
 

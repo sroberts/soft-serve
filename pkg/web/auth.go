@@ -48,11 +48,12 @@ func parseUsernamePassword(ctx context.Context, username, password string) (prot
 			return user, nil
 		}
 
-		logger.Error("invalid password or token", "username", username, "err", err)
+		// Not the username: a client may send its token there.
+		logger.Error("invalid password or token", "err", err)
 		return nil, ErrInvalidPassword
 	} else if username != "" {
 		// Try to authenticate using access token as the username
-		logger.Debug("trying to authenticate using access token as username", "username", username)
+		logger.Debug("trying to authenticate using access token as username")
 		user, err := be.UserByAccessToken(ctx, username)
 		if err == nil {
 			return user, nil
