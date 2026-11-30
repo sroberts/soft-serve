@@ -37,12 +37,15 @@ func loopback(addr string) string {
 }
 
 // applyOutpostDefaults binds every listener to loopback when Outpost runs
-// Soft Serve. These are defaults: they are written to a new config.yaml like
-// any other, and the file or a SOFT_SERVE_* variable can still change them.
+// Soft Serve, and logs JSON, whose "level" field Outpost reads (charm's text
+// format abbreviates levels to ERRO, DEBU and so on). These are defaults:
+// they are written to a new config.yaml like any other, and the file or a
+// SOFT_SERVE_* variable can still change them.
 func applyOutpostDefaults(c *Config) {
 	if !underOutpost() {
 		return
 	}
+	c.Log.Format = "json"
 	c.SSH.ListenAddr = loopback(c.SSH.ListenAddr)
 	c.Git.ListenAddr = loopback(c.Git.ListenAddr)
 	c.HTTP.ListenAddr = loopback(c.HTTP.ListenAddr)

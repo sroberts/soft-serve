@@ -379,7 +379,7 @@ processes behind their own Tailscale node. Soft Serve follows its service
 spec ([`outpost-service-spec.md`](outpost-service-spec.md)), and
 [`outpost.toml`](outpost.toml) describes it to `outpost add`.
 
-When Outpost starts Soft Serve (it sets `OUTPOST_STORAGE_DIR`), two things
+When Outpost starts Soft Serve (it sets `OUTPOST_STORAGE_DIR`), these things
 change:
 
 - **Every listener binds `127.0.0.1`.** SSH, the Git daemon and HTTP default to
@@ -389,6 +389,9 @@ change:
 - **HTTP listens on `OUTPOST_PORT`.** It takes precedence over `config.yaml`,
   so a port Outpost reassigns takes effect without editing the file.
   `SOFT_SERVE_HTTP_LISTEN_ADDR`, if set, still wins.
+- **Logs are JSON.** Outpost reads each line's level from them. This too is
+  a default written to a new `config.yaml`, so an existing file that says
+  `format: text`, or `SOFT_SERVE_LOG_FORMAT`, still decides.
 
 State lives in `data/` inside the storage directory, so `outpost backup` and
 `outpost restore` cover it. The healthcheck is `/livez`.

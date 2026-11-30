@@ -126,6 +126,8 @@
   /* The primary action. Under a theme it is ink, not the accent. */
   --primary: var(--accent);
   --on-primary: var(--on-accent);
+  /* Bars in charts. Under a theme, a tone of its own, below. */
+  --chart: var(--accent);
 }
 /* Selected and matched things are a wash of the theme's accent, which has
    no soft partner of its own. */
@@ -141,6 +143,13 @@
   --del-bg: color-mix(in srgb, var(--op-danger, var(--ss-del)) 16%, var(--surface));
   --primary: var(--op-text, var(--ss-text));
   --on-primary: var(--op-bg, var(--ss-bg));
+  /* A removed line is data, not danger: Soft Serve's own red for the
+     rendition, pulled toward the ink as --ok is, which keeps it 5:1 or
+     better on the surface, the ground and --del-bg in every preset. */
+  --del: color-mix(in srgb, var(--ss-del) 85%, var(--text));
+  /* The accent is the theme's one lamp, for links and what's selected;
+     a chart's bars are data, so they take a tone between it and the ink. */
+  --chart: color-mix(in srgb, var(--accent) 70%, var(--text));
 }
 
 * { box-sizing: border-box; }
@@ -169,8 +178,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
   z-index: 1;
   padding: 8px 14px;
   border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: var(--weight-strong);
 }
 .skip:focus { top: 8px; text-decoration: none; }
@@ -773,13 +782,13 @@ form.history .author { flex: 0 1 12rem; }
 .insights .note.small { margin-top: 8px; font-size: var(--text-meta); }
 .activity { margin: 0; padding: 14px 14px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .activity svg { display: block; width: 100%; height: 72px; overflow: visible; }
-.activity .bar { fill: var(--accent); }
-/* Split by who: yours in the accent, everyone else's in a quieter tone. */
+.activity .bar { fill: var(--chart); }
+/* Split by who: yours in the chart's tone, everyone else's in a quieter one. */
 .activity .bar.others { fill: var(--field-border); }
-.activity .bar.mine { fill: var(--accent); }
+.activity .bar.mine { fill: var(--chart); }
 .activity .legend { display: inline-flex; align-items: center; gap: 6px; }
 .activity .key { display: inline-block; width: 10px; height: 10px; border-radius: min(var(--radius), 2px); }
-.activity .key.mine { background: var(--accent); }
+.activity .key.mine { background: var(--chart); }
 .activity .key.others { background: var(--field-border); margin-left: 8px; }
 .figures .yours { border-color: var(--accent); }
 .figures .since { font-size: var(--text-micro); font-weight: 400; color: var(--muted); }
@@ -802,7 +811,7 @@ form.history .author { flex: 0 1 12rem; }
 .langs th { text-align: left; font-weight: var(--weight-label); padding: 5px 12px 5px 0; white-space: nowrap; width: 1%; }
 .langs .barcell { padding: 5px 0; }
 .langs svg { display: block; width: 100%; height: 8px; }
-.langs rect { fill: var(--accent); }
+.langs rect { fill: var(--chart); }
 .langs .pct { text-align: right; padding-left: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; width: 1%; }
 .langs .other th { color: var(--muted); font-weight: 400; }
 .people { list-style: none; margin: 0; padding: 0; }
