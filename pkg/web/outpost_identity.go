@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -20,7 +19,8 @@ import (
 
 // Behind Outpost's login gateway (OUTPOST_AUTH=gateway), every request
 // carries X-Outpost-Identity: an EdDSA-signed JWT naming the signed-in user,
-// whose keys are published at OUTPOST_JWKS_URL. The plain X-Outpost-User
+// whose keys are published at OUTPOST_JWKS_URL and whose svc claim is
+// OUTPOST_SERVICE, our own name. The plain X-Outpost-User
 // header is not trusted for anything: any process on this machine can
 // connect to our loopback port and set it, and reading a private repository
 // is something a neighbour must not be able to do as someone else. See
@@ -30,6 +30,7 @@ const (
 	outpostAuthEnv   = "OUTPOST_AUTH"
 	outpostIssuerEnv = "OUTPOST_ISSUER"
 	outpostJWKSEnv   = "OUTPOST_JWKS_URL"
+	outpostSvcEnv    = "OUTPOST_SERVICE"
 
 	outpostIdentityHeader = "X-Outpost-Identity"
 
@@ -46,6 +47,8 @@ const (
 type outpostVerifier struct {
 	issuer  string
 	jwksURL string
+	// service is our name in Outpost; a token must carry it as svc.
+	service string
 	client  *http.Client
 	now     func() time.Time
 
@@ -64,13 +67,14 @@ func newOutpostVerifier() (*outpostVerifier, error) {
 	if os.Getenv(outpostAuthEnv) != "gateway" {
 		return nil, nil
 	}
-	issuer, jwks := os.Getenv(outpostIssuerEnv), os.Getenv(outpostJWKSEnv)
-	if issuer == "" || jwks == "" {
-		return nil, fmt.Errorf("%s=gateway needs %s and %s", outpostAuthEnv, outpostIssuerEnv, outpostJWKSEnv)
+	issuer, jwks, svc := os.Getenv(outpostIssuerEnv), os.Getenv(outpostJWKSEnv), os.Getenv(outpostSvcEnv)
+	if issuer == "" || jwks == "" || svc == "" {
+		return nil, fmt.Errorf("%s=gateway needs %s, %s and %s", outpostAuthEnv, outpostIssuerEnv, outpostJWKSEnv, outpostSvcEnv)
 	}
 	return &outpostVerifier{
 		issuer:  issuer,
 		jwksURL: jwks,
+		service: svc,
 		client:  &http.Client{Timeout: jwksTimeout},
 		now:     time.Now,
 	}, nil
@@ -82,6 +86,7 @@ type outpostClaims struct {
 	Name   string   `json:"name"`
 	Email  string   `json:"email"`
 	Groups []string `json:"groups"`
+	Svc    string   `json:"svc"`
 }
 
 var errNoIdentity = errors.New("no outpost identity")
@@ -118,43 +123,17 @@ func (v *outpostVerifier) verifyIdentity(r *http.Request) (outpostIdentity, erro
 	if err != nil {
 		return outpostIdentity{}, err
 	}
-	// The audience is the host the request came to; Host is preserved
-	// through the gateway. X-Forwarded-Host is the client's to set, so it
-	// must not count, or a token minted for another host would pass.
-	if !audienceMatches(claims.Audience, requestHosts(r)) {
-		return outpostIdentity{}, errors.New("identity token is for another host")
+	// The gateway signs tokens for every service with the same keys, so a
+	// neighbour holding a valid token for itself could replay it at our
+	// loopback port. svc says which service a token is for. aud can't do
+	// that job: it is matched against Host, which a direct caller chooses.
+	if v.service == "" || claims.Svc != v.service {
+		return outpostIdentity{}, errors.New("identity token is for another service")
 	}
 	if claims.Subject == "" {
 		return outpostIdentity{}, errors.New("identity token names no user")
 	}
 	return outpostIdentity{name: claims.Subject, email: strings.TrimSpace(claims.Email)}, nil
-}
-
-// requestHosts is the name r was addressed to, without a port.
-func requestHosts(r *http.Request) []string {
-	h := r.Host
-	if h == "" {
-		return nil
-	}
-	if host, _, err := net.SplitHostPort(h); err == nil {
-		h = host
-	}
-	return []string{strings.ToLower(h)}
-}
-
-func audienceMatches(aud jwt.ClaimStrings, hosts []string) bool {
-	for _, a := range aud {
-		a = strings.ToLower(a)
-		if host, _, err := net.SplitHostPort(a); err == nil {
-			a = host
-		}
-		for _, h := range hosts {
-			if a == h {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // key returns the public key with ID kid, fetching the key set when it isn't
