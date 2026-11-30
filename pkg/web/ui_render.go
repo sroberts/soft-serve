@@ -219,15 +219,16 @@ type codeRole struct {
 	color, background, weight, style, decoration string
 }
 
-// themedCode colours code by the theme's roles: keywords are its accent,
+// themedCode colours code by the theme's roles: keywords and tags are its
+// ink in bold (the accent is for links and what's selected, not data),
 // strings its warning, numbers and constants its ok (as style.css's --ok
 // pulls it toward the ink to read as text), comments its dim text, and a
 // lexer's error its danger ink. A token type not named here takes the
 // role of its nearest parent that is, and otherwise the code's own ink.
 var themedCode = map[chroma.TokenType]codeRole{
-	chroma.Keyword:           {color: "var(--accent)"},
+	chroma.Keyword:           {color: "var(--text)", weight: "bold"},
 	chroma.KeywordConstant:   {color: "var(--ok)"},
-	chroma.NameTag:           {color: "var(--accent)"},
+	chroma.NameTag:           {color: "var(--text)", weight: "bold"},
 	chroma.NameConstant:      {color: "var(--ok)"},
 	chroma.NameFunction:      {weight: "bold"},
 	chroma.LiteralString:     {color: "var(--warn)"},

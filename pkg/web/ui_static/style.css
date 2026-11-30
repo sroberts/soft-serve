@@ -140,7 +140,7 @@
   --warn: var(--op-warn, var(--ss-st-progress));
   --add: var(--ok);
   --add-bg: color-mix(in srgb, var(--op-ok, var(--ss-add)) 16%, var(--surface));
-  --del-bg: color-mix(in srgb, var(--op-danger, var(--ss-del)) 16%, var(--surface));
+  --del-bg: color-mix(in srgb, var(--ss-del) 16%, var(--surface));
   --primary: var(--op-text, var(--ss-text));
   --on-primary: var(--op-bg, var(--ss-bg));
   /* A removed line is data, not danger: Soft Serve's own red for the

@@ -13,8 +13,8 @@ func TestCodeCSSThemed(t *testing.T) {
 	const scope = ":where(:root[data-outpost]) .chroma"
 	for _, want := range []string{
 		scope + " { color: var(--text); background-color: transparent; }",
-		scope + " .k { color: var(--accent);",
-		scope + " .kd { color: var(--accent);",
+		scope + " .k { color: var(--text); background-color: transparent; font-weight: bold;",
+		scope + " .kd { color: var(--text); background-color: transparent; font-weight: bold;",
 		scope + " .s2 { color: var(--warn);",
 		scope + " .c1 { color: var(--muted); background-color: transparent; font-weight: inherit; font-style: italic }",
 		scope + " .mi { color: var(--ok);",
@@ -80,7 +80,7 @@ func TestStyleFollowsThemeRoles(t *testing.T) {
 		".picon.p-urgent { color: var(--urgent); }",
 		"--hunk: var(--op-text-dim, var(--ss-hunk));",
 		"--add-bg: color-mix(in srgb, var(--op-ok, var(--ss-add)) 16%, var(--surface));",
-		"--del-bg: color-mix(in srgb, var(--op-danger, var(--ss-del)) 16%, var(--surface));",
+		"--del-bg: color-mix(in srgb, var(--ss-del) 16%, var(--surface));",
 		"--primary: var(--op-text, var(--ss-text));",
 		":root[data-outpost] .site { background: var(--bg); }",
 		`form:has(input[name="confirm"]:invalid) button[type="submit"].danger { background: var(--surface); border-color: var(--danger);`,
