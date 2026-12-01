@@ -6,14 +6,14 @@ exec soft serve &
 ensureserverrunning SSH_PORT
 
 # test repositories tab
-ui '"    q"'
+ui '"{{No items}}q"'
 cp stdout home.txt
 grep 'Test Soft Serve' home.txt
 grep '• Repositories' home.txt
 grep 'No items' home.txt
 
 # test about tab
-ui '"\t    q"'
+ui '"{{Repositories}}\t{{Create a}}q"'
 cp stdout about.txt
 grep 'Create a `.soft-serve` repository and add a `README.md` file' about.txt
 
@@ -34,14 +34,14 @@ git -C config commit -m 'Initial commit'
 git -C config push origin HEAD
 
 # test repositories tab
-ui '"    q"'
+ui '"{{git clone}}q"'
 cp stdout home2.txt
 grep 'Config' home2.txt
 grep 'Test Soft Serve' home2.txt
 grep 'git clone ssh://localhost:.*/.soft-serve' home2.txt
 
 # test about tab
-ui '"\t      q"'
+ui '"{{Repositories}}\t{{Hello World}}q"'
 cp stdout about2.txt
 grep '• About' about2.txt
 grep 'Hello World' about2.txt

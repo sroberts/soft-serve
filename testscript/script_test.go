@@ -14,12 +14,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/keygen"
 	"github.com/charmbracelet/soft-serve/pkg/config"
@@ -282,6 +284,19 @@ func cmdKeylessSoft(ts *testscript.TestScript, neg bool, args []string) {
 	check(ts, sess.Run(strings.Join(args, " ")), neg)
 }
 
+// cmdUI drives the TUI over SSH: ui <quoted input> [repository].
+//
+// The input is typed one rune at a time, 100ms apart, so each space is a
+// short pause. {{text}} in the input types nothing: it waits until text is
+// drawn (up to uiWaitTimeout), counting only what was drawn since the
+// keys before it were typed, so waits in a row check the same screen. Use it wherever the next keys need a screen that loads or
+// redraws first, such as a repository opening or a tab changing; a run of
+// spaces is only a guess at how long that takes, and a slow machine
+// guesses wrong.
+//
+// The renderer redraws only the cells that change, so wait for text the
+// new screen draws, not text already in the same place: after opening
+// "Rename alice", "alice" may never be sent again, but the field's hint is.
 func cmdUI(key ssh.Signer) func(ts *testscript.TestScript, neg bool, args []string) {
 	return func(ts *testscript.TestScript, neg bool, args []string) {
 		if len(args) < 1 {
@@ -310,7 +325,8 @@ func cmdUI(key ssh.Signer) func(ts *testscript.TestScript, neg bool, args []stri
 		// in the output
 		defer ts.Stdout().Write([]byte("\n"))
 
-		sess.Stdout = ts.Stdout()
+		scr := newUIScreen()
+		sess.Stdout = io.MultiWriter(ts.Stdout(), scr)
 		sess.Stderr = ts.Stderr()
 
 		stdin, err := sess.StdinPipe()
@@ -327,23 +343,101 @@ func cmdUI(key ssh.Signer) func(ts *testscript.TestScript, neg bool, args []stri
 
 		in, err := strconv.Unquote(args[0])
 		check(ts, err, neg)
-		reader := strings.NewReader(in)
-		go func() {
-			defer stdin.Close()
-			for {
-				r, _, err := reader.ReadRune()
-				if err == io.EOF {
-					break
-				}
-				check(ts, err, neg)
-				_, _ = io.WriteString(stdin, string(r))
 
-				// Wait for the UI to process the input
-				time.Sleep(100 * time.Millisecond)
+		// Type in this goroutine, so a wait that runs out can fail the
+		// script; the session's output is read by the SSH library.
+		// mark is where the screen stood when the latest keys began.
+		mark, typing := 0, false
+		for in != "" {
+			if strings.HasPrefix(in, "{{") {
+				end := strings.Index(in, "}}")
+				if end < 0 {
+					ts.Fatalf("ui: unclosed {{ in input")
+				}
+				want := in[2:end]
+				in = in[end+2:]
+				if !scr.waitFor(want, mark, uiWaitTimeout) {
+					_ = sess.Close()
+					ts.Fatalf("ui: %q not on screen after %s; screen since the last keys:\n%s",
+						want, uiWaitTimeout, scr.since(mark))
+				}
+				typing = false
+				continue
 			}
-		}()
+			if !typing {
+				mark, typing = scr.len(), true
+			}
+			r, size := utf8.DecodeRuneInString(in)
+			in = in[size:]
+			_, _ = io.WriteString(stdin, string(r))
+
+			// Wait for the UI to process the input
+			time.Sleep(100 * time.Millisecond)
+		}
+		_ = stdin.Close()
 
 		check(ts, sess.Wait(), neg)
+	}
+}
+
+// uiWaitTimeout bounds each {{text}} wait in a ui command.
+const uiWaitTimeout = 20 * time.Second
+
+// uiScreen keeps what the TUI has drawn, without its escape sequences, so
+// ui can wait for text to appear.
+type uiScreen struct {
+	mu      sync.Mutex
+	text    []byte
+	changed chan struct{}
+}
+
+func newUIScreen() *uiScreen {
+	return &uiScreen{changed: make(chan struct{})}
+}
+
+// ansiRE matches terminal escape sequences: CSI (cursor moves, colors,
+// modes), OSC (titles, ending in BEL or ST), and two-byte escapes.
+var ansiRE = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])`)
+
+func (s *uiScreen) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	// Escapes are stripped from the whole so one split across writes is
+	// still removed.
+	s.text = append(s.text, p...)
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.mu.Unlock()
+	return len(p), nil
+}
+
+func (s *uiScreen) len() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.text)
+}
+
+// since is the text drawn after byte offset from, escapes removed.
+func (s *uiScreen) since(from int) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return ansiRE.ReplaceAllString(string(s.text[from:]), "")
+}
+
+// waitFor reports whether want is drawn after byte offset from within d.
+func (s *uiScreen) waitFor(want string, from int, d time.Duration) bool {
+	deadline := time.After(d)
+	for {
+		s.mu.Lock()
+		ch := s.changed
+		s.mu.Unlock()
+		if strings.Contains(s.since(from), want) {
+			return true
+		}
+		select {
+		case <-ch:
+		case <-deadline:
+			return false
+		}
 	}
 }
 
