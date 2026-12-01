@@ -439,7 +439,11 @@ Things to know:
 - **The web view, REST API and MCP use your Outpost login.** Behind the
   gateway, Soft Serve verifies each request's signed `X-Outpost-Identity`
   token and gives you the access of the Soft Serve user with the same name as
-  your Outpost user. If the names differ, rename one, for example
+  your Outpost user. The token must name this service in its `svc` claim
+  (Outpost's `OUTPOST_SERVICE`), so a token the gateway minted for another app
+  can't be replayed here; Soft Serve refuses to start under the gateway
+  without `OUTPOST_SERVICE`. The host a request is addressed to isn't
+  checked: any process on the machine can choose it. If the names differ, rename one, for example
   `ssh soft-serve.<tailnet>.ts.net user set-username admin <outpost-name>`;
   until then you see public repositories only, and the page says so. MCP is
   at `/mcp`; add `mcp_path = "/mcp"` to the manifest and Outpost's portal
