@@ -287,6 +287,7 @@ func (h uiHandler) showNewToken(w http.ResponseWriter, r *http.Request, b *brows
 		return
 	}
 	d.NewToken = &tok
+	p.Outpost = h.themeMode(r)
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, "account", p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", "account", "err", err)

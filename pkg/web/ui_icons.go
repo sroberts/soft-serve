@@ -58,6 +58,8 @@ var icons = map[string]string{
 	"done":  `<circle cx="8" cy="8" r="6.25"/><path d="M5.4 8.2 7.2 10l3.4-3.7"/>`,
 	"alert": `<circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75"/><circle cx="8" cy="11" r=".9" fill="currentColor" stroke="none"/>`,
 	"feed":  `<path d="M3 2.75a10.25 10.25 0 0 1 10.25 10.25"/><path d="M3 7a6 6 0 0 1 6 6"/><circle cx="3.75" cy="12.25" r="1.25" fill="currentColor" stroke="none"/>`,
+	// The site bar's menu, on a phone.
+	"menu": `<path d="M2.75 4.25h10.5M2.75 8h10.5M2.75 11.75h10.5"/>`,
 }
 
 // diffIcon draws how a file changed: added, modified, deleted or renamed.

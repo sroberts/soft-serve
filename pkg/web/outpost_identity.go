@@ -33,6 +33,9 @@ const (
 	outpostSvcEnv    = "OUTPOST_SERVICE"
 
 	outpostIdentityHeader = "X-Outpost-Identity"
+	// outpostThemeHeader names the operator's theme and its mode; see
+	// outpost-service-spec.md §18.
+	outpostThemeHeader = "X-Outpost-Theme"
 
 	// jwksRefreshEvery bounds how often an unknown key ID makes us fetch the
 	// key set again, so a stream of forged tokens can't hammer the gateway.

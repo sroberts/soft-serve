@@ -177,6 +177,9 @@ type page struct {
 	Notice string
 	Undo   *undoForm
 	Data   any
+	// Outpost is set when Outpost's gateway fronts us, so the pages link
+	// the operator's theme: the mode it names, "light", "dark" or "auto".
+	Outpost string
 	// refMenu builds the branch and tag switcher; see RefMenu.
 	refMenu func(current string) *RefMenu
 }
@@ -731,6 +734,7 @@ func (h uiHandler) render(w http.ResponseWriter, r *http.Request, name string, p
 
 // renderStatus renders a page with a status other than 200.
 func (h uiHandler) renderStatus(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
+	p.Outpost = h.themeMode(r)
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, name, p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", name, "err", err)
@@ -742,6 +746,7 @@ func (h uiHandler) renderStatus(w http.ResponseWriter, r *http.Request, status i
 }
 
 func (h uiHandler) write(w http.ResponseWriter, r *http.Request, name string, p page) {
+	p.Outpost = h.themeMode(r)
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, name, p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", name, "err", err)
@@ -750,6 +755,30 @@ func (h uiHandler) write(w http.ResponseWriter, r *http.Request, name string, p 
 	}
 	setPageHeaders(w)
 	writeBody(w, r, http.StatusOK, buf.Bytes())
+}
+
+// themeMode is the mode of the theme Outpost's gateway serves at
+// /.outpost/theme.css, "light", "dark" or "auto", from the X-Outpost-Theme
+// header it sets ("<name>; mode=<mode>"). It is "" when there's no theme to
+// link: no gateway fronts us, or one too old to have themes. A light or
+// dark theme is fixed whatever the device prefers, so the pages' own
+// colours, and the code's, follow it rather than prefers-color-scheme. The
+// header is only believed behind the gateway, which strips any X-Outpost-*
+// a client sends.
+func (h uiHandler) themeMode(r *http.Request) string {
+	v := r.Header.Get(outpostThemeHeader)
+	if h.verifier == nil || v == "" {
+		return ""
+	}
+	_, params, _ := strings.Cut(v, ";")
+	for _, kv := range strings.Split(params, ";") {
+		if k, m, ok := strings.Cut(strings.TrimSpace(kv), "="); ok && strings.EqualFold(k, "mode") {
+			if m := strings.ToLower(strings.TrimSpace(m)); m == "light" || m == "dark" {
+				return m
+			}
+		}
+	}
+	return "auto"
 }
 
 // setPageHeaders locks a page down: no script at all, styles and images
