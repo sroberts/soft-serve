@@ -9,7 +9,7 @@ import (
 // a removed line is Soft Serve's own red, a chart's bars a tone of their
 // own, and the skip link is ink. Without one, each resolves to what it was.
 func TestThemedDataStaysOffTheLamps(t *testing.T) {
-	css := string(staticBody("style.css"))
+	css := lf(string(staticBody("style.css")))
 	for _, want := range []string{
 		"--del: color-mix(in srgb, var(--ss-del) 85%, var(--text));",
 		"--chart: color-mix(in srgb, var(--accent) 70%, var(--text));",

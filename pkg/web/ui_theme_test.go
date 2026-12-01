@@ -67,7 +67,7 @@ func TestCodeCSSFollowsFixedTheme(t *testing.T) {
 	f := newViewFixture(t)
 	w := f.do(req{path: "/-/static/code.css"})
 	is.Equal(w.Code, http.StatusOK)
-	css := w.Body.String()
+	css := lf(w.Body.String())
 	for _, scope := range []string{
 		`:where(:root:not([data-outpost="dark"])) .chroma .k {`,
 		`:where(:root:not([data-outpost="light"])) .chroma .k {`,
@@ -88,7 +88,7 @@ func TestCodeCSSFollowsFixedTheme(t *testing.T) {
 // defines ("Using the Outpost theme"), and every read carries a fallback,
 // since the theme is absent whenever the gateway is off.
 func TestOutpostThemeTokens(t *testing.T) {
-	raw := string(staticBody("style.css"))
+	raw := lf(string(staticBody("style.css")))
 	known := map[string]bool{}
 	for _, k := range strings.Fields(`bg surface surface-raised rule text text-press text-dim field-edge
 		accent on-accent focus focus-core danger danger-plate on-danger danger-ink ok warn
@@ -114,3 +114,7 @@ func TestOutpostThemeTokens(t *testing.T) {
 		}
 	}
 }
+
+// lf undoes a Windows checkout's CRLF line endings, so the theme tests can
+// look for lines and blocks the same way on every platform.
+func lf(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }

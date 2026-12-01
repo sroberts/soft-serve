@@ -71,7 +71,7 @@ func TestCodeCSSUnthemedUnchanged(t *testing.T) {
 // urgency is a warning rather than danger, and no corner is rounder than
 // the theme's own.
 func TestStyleFollowsThemeRoles(t *testing.T) {
-	css := string(staticBody("style.css"))
+	css := lf(string(staticBody("style.css")))
 	for _, want := range []string{
 		"--st-progress: var(--op-warn, var(--ss-st-progress));",
 		"--st-review: var(--op-ok, var(--ss-st-review));",
