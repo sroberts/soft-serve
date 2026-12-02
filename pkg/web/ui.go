@@ -445,6 +445,8 @@ type blobData struct {
 	ClearURL    string
 	// Cut is set when only the first lines are shown.
 	Cut *lineCut
+	// LastCommit is the latest commit to touch the file, when found.
+	LastCommit *CommitBrief
 }
 
 // maxPageLines is how many lines a file or blame page shows before asking:
@@ -505,6 +507,11 @@ func (h uiHandler) blob(w http.ResponseWriter, r *http.Request, b *browser, p pa
 	p.Title = bl.Path + " · " + p.Repo.Name
 	q := r.URL.Query()
 	d := blobData{Blob: bl, Sel: parseLines(q.Get("lines"))}
+	if lc, err := b.fileLastCommit(r.Context(), p.Repo.Name, bl.Commit, bl.Path); err != nil {
+		log.FromContext(r.Context()).Warn("web: file's latest commit", "repo", p.Repo.Name, "path", bl.Path, "err", err)
+	} else {
+		d.LastCommit = lc
+	}
 	ref := q.Get("ref") // as asked for: a permalink keeps its hash
 	if ref != bl.Commit {
 		d.Permalink = linesURL(p.Repo.Name, "blob", bl.Commit, bl.Path, d.Sel)
