@@ -160,12 +160,10 @@ stats:
 
 # The database configuration.
 db:
-  # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
+  # The database driver to use. Only "sqlite" is supported.
   driver: "{{ .DB.Driver }}"
-  # The database data source name.
-  # This is driver specific and can be a file path or connection string.
-  # Make sure foreign key support is enabled when using SQLite.
+  # The SQLite database file, relative to the data path unless absolute.
+  # Make sure foreign key support is enabled.
   data_source: "{{ .DB.DataSource }}"
 
 # Git LFS configuration.

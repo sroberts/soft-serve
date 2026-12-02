@@ -282,7 +282,7 @@ http:
 # The database configuration.
 db:
   # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
+  # Only "sqlite" is supported.
   driver: "sqlite"
   # The database data source name.
   # This is driver specific and can be a file path or connection string.
@@ -338,31 +338,9 @@ name all in uppercase. Here are some examples:
 
 #### Database Configuration
 
-Soft Serve supports both SQLite and Postgres for its database. Like all other Soft Serve settings, you can change the database _driver_ and _data source_ using either `config.yaml` or environment variables. The default config uses SQLite as the default database driver.
+Soft Serve stores its database in SQLite, in `soft-serve.db` under the data path by default. Like all other Soft Serve settings, you can change the _data source_ using either `config.yaml` or the `SOFT_SERVE_DB_DATA_SOURCE` environment variable. A relative path is taken from the data path.
 
-To use Postgres as your database, first create a Soft Serve database:
-
-```sh
-psql -h<hostname> -p<port> -U<user> -c 'CREATE DATABASE soft_serve'
-```
-
-Then set the database _data source_ to point to your Postgres database. For instance, if you're running Postgres locally, using the default user `postgres` and using a database name `soft_serve`, you would have this config in your config file or environment variable:
-
-```
-db:
-  driver: "postgres"
-  data_source: "postgres://postgres@localhost:5432/soft_serve?sslmode=disable"
-```
-
-Environment variables equivalent:
-
-```sh
-SOFT_SERVE_DB_DRIVER=postgres \
-SOFT_SERVE_DB_DATA_SOURCE="postgres://postgres@localhost:5432/soft_serve?sslmode=disable" \
-soft serve
-```
-
-You can specify a database connection password in the _data source_ url. For example, `postgres://myuser:dbpass@localhost:5432/my_soft_serve_db`.
+Postgres was supported up to v0.16.x and has been removed. A server configured with `driver: "postgres"` refuses to start.
 
 #### LFS Configuration
 
