@@ -39,6 +39,29 @@ var errForbidden = errors.New("forbidden")
 
 // --- Latest commit per entry ---
 
+// fileLastCommit returns the latest commit at sha to touch the file at p,
+// or nil when none is found in time: the page goes on without it.
+func (b *browser) fileLastCommit(ctx context.Context, name, sha, p string) (*CommitBrief, error) {
+	_, gr, err := b.open(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, lastCommitBudget)
+	defer cancel()
+	var out *CommitBrief
+	err = scanGit(ctx, gr.Path, func(line string) error {
+		if f := strings.SplitN(line, "\x1f", 4); len(f) == 4 {
+			c := newBrief(f[0], f[1], f[2], f[3])
+			out = &c
+		}
+		return errStopScan
+	}, "--literal-pathspecs", "log", "-1", "--format=%H%x1f%at%x1f%an%x1f%s", sha, "--", p)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, nil
+	}
+	return out, err
+}
+
 // lastCommits fills in the latest commit of a directory and of each of its
 // entries, in one walk of the history at sha.
 func lastCommits(ctx context.Context, gr *git.Repository, sha string, t *Tree) error {

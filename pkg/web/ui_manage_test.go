@@ -195,6 +195,7 @@ func TestUISettings(t *testing.T) {
 		w = f.post("/group/moved/-/delete", auth, url.Values{"confirm": {typed}})
 		wantStatus(t, w, http.StatusBadRequest, "delete typing "+typed)
 		has(t, w, esc("That isn't the name."), `aria-invalid="true"`)
+		has(t, w, `href="/group/moved/-/settings">Cancel</a>`)
 		if _, err := f.be.Repository(f.ctx, "group/moved"); err != nil {
 			t.Fatalf("deleted typing %q", typed)
 		}
