@@ -120,6 +120,30 @@ func TestGitGatewayAuthorizationFirst(t *testing.T) {
 
 	w = f.do(req{path: "/secret.git/info/refs?service=git-upload-pack", auth: "Token " + f.ownerToken})
 	is.Equal(w.Code, http.StatusOK)
+
+	// An Outpost access token in Authorization isn't ours to check, as on
+	// the web pages, so the identity still applies.
+	w = f.do(req{
+		path:     "/secret.git/info/refs?service=git-upload-pack",
+		auth:     "Bearer opat_whatever",
+		identity: f.outpost.token(t, "owner", viewHost, nil),
+	})
+	is.Equal(w.Code, http.StatusOK)
+}
+
+// The setup command is pasted into a shell, so an address the shell would
+// read differently, such as an IPv6 host's brackets, is quoted.
+func TestCloneSetupQuoting(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://git.example.com":      `git config --global http.https://git.example.com/.extraHeader "Outpost-Token: <your token>"`,
+		"http://[::1]:23232":           `git config --global 'http.http://[::1]:23232/.extraHeader' "Outpost-Token: <your token>"`,
+		"http://it's.example.com:8080": `git config --global 'http.http://it'\''s.example.com:8080/.extraHeader' "Outpost-Token: <your token>"`,
+	} {
+		b := &browser{base: base, outpostApp: "soft-serve"}
+		if got := b.cloneURLs("r").HTTPSSetup; got != want {
+			t.Errorf("setup for %s:\n got %s\nwant %s", base, got, want)
+		}
+	}
 }
 
 // A browser's session cookie makes a request someone's behind the gateway,
@@ -162,4 +186,42 @@ func TestCloneURLsBehindGateway(t *testing.T) {
 	direct := &viewFixture{handler: newRouter(f.ctx, nil)}
 	w = direct.do(req{path: "/group/open"})
 	is.True(!strings.Contains(w.Body.String(), "Outpost-Token"))
+}
+
+// The receive-pack ref advertisement is a GET, which CrossOriginProtection
+// lets through, yet it creates a missing repository for a caller who may
+// push. Behind the gateway a browser's Lax session cookie rides along on a
+// cross-site navigation and on any request from a sibling app's page, so a
+// browser that says the request comes from elsewhere must not create one.
+func TestGitCrossSiteGetCreatesNothing(t *testing.T) {
+	is := is.New(t)
+	f := newViewFixture(t)
+	id := f.outpost.token(t, "owner", viewHost, nil)
+	exists := func(name string) bool {
+		_, err := f.be.Repository(f.ctx, name)
+		return err == nil
+	}
+	for i, h := range []map[string]string{
+		{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"},
+		{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors"},
+		{"Origin": "https://evil.example"},
+	} {
+		name := "csrf" + string(rune('a'+i))
+		w := f.do(req{path: "/" + name + ".git/info/refs?service=git-receive-pack", identity: id, header: h})
+		is.True(w.Code != http.StatusOK) // cross-site GET answered
+		is.True(!exists(name))           // cross-site GET created a repository
+	}
+
+	// git sends no fetch metadata, and a page of our own is same-origin;
+	// a URL the user typed is "none". All of those still create.
+	for i, h := range []map[string]string{
+		nil,
+		{"Sec-Fetch-Site": "same-origin"},
+		{"Sec-Fetch-Site": "none"},
+	} {
+		name := "push" + string(rune('a'+i))
+		w := f.do(req{path: "/" + name + ".git/info/refs?service=git-receive-pack", identity: id, header: h})
+		wantStatus(t, w, http.StatusOK, "push-to-create")
+		is.True(exists(name))
+	}
 }

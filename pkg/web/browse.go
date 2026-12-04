@@ -411,11 +411,24 @@ func (b *browser) cloneURLs(name string) CloneURLs {
 	if b.base != "" {
 		c.HTTPS = b.base + "/" + name + ".git"
 		if b.outpostApp != "" {
-			c.HTTPSSetup = `git config --global http.` + b.base + `/.extraHeader "Outpost-Token: <your token>"`
+			c.HTTPSSetup = `git config --global ` + shellWord("http."+b.base+"/.extraHeader") + ` "Outpost-Token: <your token>"`
 			c.OutpostApp = b.outpostApp
 		}
 	}
 	return c
+}
+
+// plainShellWord is what a shell reads as one word, unchanged.
+var plainShellWord = regexp.MustCompile(`^[A-Za-z0-9._:/@%+=,-]+$`)
+
+// shellWord quotes s for a command people paste into a shell, when it needs
+// it. The address in a clone command comes from the request, and an IPv6
+// host's brackets are a glob pattern to the shell (zsh refuses the command).
+func shellWord(s string) string {
+	if plainShellWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // revPattern is what a revision may look like: a ref name or a hash, never

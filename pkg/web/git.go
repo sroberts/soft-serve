@@ -35,6 +35,8 @@ type GitRoute struct {
 	path    string
 	// verifier checks Outpost identity tokens, when the gateway fronts us.
 	verifier *outpostVerifier
+	// cop says whether a browser sent the request from another site.
+	cop *http.CrossOriginProtection
 }
 
 var _ http.Handler = GitRoute{}
@@ -56,7 +58,7 @@ func (g GitRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	withAccess(g.verifier, g.handler)(w, r)
+	withAccess(g.verifier, g.cop, g.handler)(w, r)
 }
 
 var (
@@ -117,6 +119,7 @@ func GitController(ctx context.Context, r *mux.Router, v *outpostVerifier) {
 	basePrefix := "/{repo:.*}"
 	for _, route := range gitRoutes {
 		route.verifier = v
+		route.cop = cop
 		// NOTE: withParam must always be the outermost wrapper, otherwise the
 		// request vars will not be set.
 		r.Handle(basePrefix+route.path, withParams(cop.Handler(route)))
@@ -220,7 +223,7 @@ func identify(r *http.Request, v *outpostVerifier) (*http.Request, error) {
 
 	var user proto.User
 	var err error
-	if r.Header.Get("Authorization") == "" && v != nil {
+	if v != nil && !hasSoftServeCredentials(r) {
 		user, err = gatewayUser(r, v)
 	} else {
 		user, err = authenticate(r, mux.Vars(r)["repo"])
@@ -242,20 +245,14 @@ func identify(r *http.Request, v *outpostVerifier) (*http.Request, error) {
 }
 
 // gatewayUser is the Soft Serve user the gateway's identity token names, or
-// proto.ErrUserNotFound when there is no token or no such user. A token that
-// fails to verify is logged and treated as no token: the gateway removes any
-// X-Outpost-Identity it didn't set, so a bad one is a neighbour on this
-// machine, not a git client with the wrong credentials.
+// proto.ErrUserNotFound when there is no valid token or no such user, so the
+// caller is anonymous (see gatewayIdentity).
 func gatewayUser(r *http.Request, v *outpostVerifier) (proto.User, error) {
-	ctx := r.Context()
-	id, err := v.verifyIdentity(r)
-	if err != nil {
-		if !errors.Is(err, errNoIdentity) {
-			log.FromContext(ctx).Warn("ignoring outpost identity", "err", err)
-		}
+	id, ok := gatewayIdentity(r, v)
+	if !ok {
 		return nil, proto.ErrUserNotFound
 	}
-	if u := softServeUser(ctx, id.name); u != nil {
+	if u := softServeUser(r.Context(), id.name); u != nil {
 		return u, nil
 	}
 	return nil, proto.ErrUserNotFound
@@ -400,7 +397,10 @@ func withCaller(v *outpostVerifier, next http.Handler) http.HandlerFunc {
 
 // withAccess authenticates the caller and authorizes them for the requested
 // repository.
-func withAccess(v *outpostVerifier, next http.Handler) http.HandlerFunc {
+//
+// cop judges whether a request a browser sent comes from another site; see
+// fromElsewhere.
+func withAccess(v *outpostVerifier, cop *http.CrossOriginProtection, next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r, err := identify(r, v)
 		if !requireCaller(w, r) {
@@ -430,7 +430,15 @@ func withAccess(v *outpostVerifier, next http.Handler) http.HandlerFunc {
 		ctx = access.WithContext(ctx, accessLevel)
 		r = r.WithContext(ctx)
 
-		switch authorize(service, file, r.Method, repo != nil, accessLevel, user == nil, badCredentials(err)) {
+		verdict := authorize(service, file, r.Method, repo != nil, accessLevel, user == nil, badCredentials(err))
+		if verdict == createThenServe && fromElsewhere(cop, r) {
+			// The ref advertisement is a GET, which cop lets through,
+			// so a page elsewhere could otherwise create a repository
+			// as whoever's cookie the browser sends. Answer as for any
+			// repository the caller can't see.
+			verdict = denyUnreadable
+		}
+		switch verdict {
 		case createThenServe:
 			var cerr error
 			repo, cerr = be.CreateRepository(ctx, repoName, user, proto.RepositoryOptions{})
@@ -461,6 +469,19 @@ func withAccess(v *outpostVerifier, next http.Handler) http.HandlerFunc {
 
 		next.ServeHTTP(w, r)
 	}
+}
+
+// fromElsewhere reports whether a browser says r comes from a site cop
+// doesn't trust, whatever r's method: cop itself only judges requests whose
+// method isn't safe, and a GET that creates a repository isn't safe. git sends
+// neither Origin nor Sec-Fetch-Site, so it is never refused here.
+func fromElsewhere(cop *http.CrossOriginProtection, r *http.Request) bool {
+	if cop == nil {
+		return false
+	}
+	asWrite := *r
+	asWrite.Method = http.MethodPost
+	return cop.Check(&asWrite) != nil
 }
 
 //nolint:revive

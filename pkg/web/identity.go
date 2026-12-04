@@ -41,24 +41,45 @@ var errBadCredentials = errors.New("invalid credentials")
 // Soft Serve presents no login of its own on these pages.
 func identifyCaller(r *http.Request, v *outpostVerifier) (caller, error) {
 	ctx := r.Context()
-	if h := r.Header.Get("Authorization"); h != "" && !isOutpostToken(h) {
+	if hasSoftServeCredentials(r) {
 		user, err := parseAuthHdr(r, "")
 		if err != nil || user == nil {
 			return caller{}, errBadCredentials
 		}
 		return caller{user: user}, nil
 	}
-	if v == nil {
+	id, ok := gatewayIdentity(r, v)
+	if !ok {
 		return caller{}, nil
+	}
+	return caller{user: softServeUser(ctx, id.name), outpostUser: id.name, outpostEmail: id.email}, nil
+}
+
+// gatewayIdentity is the caller's verified Outpost identity, when the gateway
+// fronts us (v isn't nil) and the request carries one. A token that fails to
+// verify is logged and treated as none: the gateway removes any
+// X-Outpost-Identity it didn't set, so a bad one is from a neighbour on this
+// machine, not a client with the wrong credentials.
+func gatewayIdentity(r *http.Request, v *outpostVerifier) (outpostIdentity, bool) {
+	if v == nil {
+		return outpostIdentity{}, false
 	}
 	id, err := v.verifyIdentity(r)
 	if err != nil {
 		if !errors.Is(err, errNoIdentity) {
-			log.FromContext(ctx).Warn("ignoring outpost identity", "err", err)
+			log.FromContext(r.Context()).Warn("ignoring outpost identity", "err", err)
 		}
-		return caller{}, nil
+		return outpostIdentity{}, false
 	}
-	return caller{user: softServeUser(ctx, id.name), outpostUser: id.name, outpostEmail: id.email}, nil
+	return id, true
+}
+
+// hasSoftServeCredentials reports whether the request carries credentials
+// in Authorization that are ours to check. Outpost access tokens are not:
+// the gateway removes them, and they never name a Soft Serve user.
+func hasSoftServeCredentials(r *http.Request) bool {
+	h := r.Header.Get("Authorization")
+	return h != "" && !isOutpostToken(h)
 }
 
 // isOutpostToken reports whether an Authorization header holds an Outpost
