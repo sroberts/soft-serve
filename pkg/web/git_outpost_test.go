@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -146,6 +147,57 @@ func TestCloneSetupQuoting(t *testing.T) {
 	}
 }
 
+// The command the page offers to paste reads the token and saves it so git
+// sends it to this server, in the shells people paste into.
+func TestCloneSetupPromptWorks(t *testing.T) {
+	b := &browser{base: "http://[::1]:23232", outpostApp: "soft-serve"}
+	cmd := b.cloneURLs("r").HTTPSSetupPrompt
+	for _, sh := range []string{"bash", "zsh"} {
+		if _, err := exec.LookPath(sh); err != nil {
+			continue
+		}
+		t.Run(sh, func(t *testing.T) {
+			cfg := filepath.Join(t.TempDir(), "gitconfig")
+			run := exec.CommandContext(t.Context(), sh, "-c", cmd)
+			run.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+cfg)
+			run.Stdin = strings.NewReader("opat_example\n")
+			if out, err := run.CombinedOutput(); err != nil {
+				t.Fatalf("%s: %v\n%s", cmd, err, out)
+			}
+			get := exec.CommandContext(t.Context(), "git", "config", "--global", "--get-urlmatch", "http.extraHeader", "http://[::1]:23232/r.git")
+			get.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+cfg)
+			out, err := get.Output()
+			if err != nil || strings.TrimSpace(string(out)) != "Outpost-Token: opat_example" {
+				t.Fatalf("saved header = %q, %v", out, err)
+			}
+			undo := exec.CommandContext(t.Context(), sh, "-c", b.cloneURLs("r").HTTPSSetupUndo)
+			undo.Env = get.Env
+			if out, err := undo.CombinedOutput(); err != nil {
+				t.Fatalf("undo: %v\n%s", err, out)
+			}
+			again := exec.CommandContext(t.Context(), "git", "config", "--global", "--get-urlmatch", "http.extraHeader", "http://[::1]:23232/r.git")
+			again.Env = get.Env
+			if out, err := again.Output(); err == nil {
+				t.Fatalf("header still saved after undo: %q", out)
+			}
+		})
+	}
+}
+
+// keepFlags keeps each option whole without changing the command's text, and
+// escapes everything else.
+func TestKeepFlags(t *testing.T) {
+	for in, want := range map[string]string{
+		`outpost token create <you> --app soft-serve`: `outpost token create &lt;you&gt; <span class="nobr">--app</span> soft-serve`,
+		`git config --global 'http.x' "a: $T"`:        `git config <span class="nobr">--global</span> &#39;http.x&#39; &#34;a: $T&#34;`,
+		`no-flags here`:                               `no-flags here`,
+	} {
+		if got := string(keepFlags(in)); got != want {
+			t.Errorf("keepFlags(%q)\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
 // A browser's session cookie makes a request someone's behind the gateway,
 // so the git routes refuse what a browser says comes from another site.
 func TestGitRefusesCrossSiteRequests(t *testing.T) {
@@ -175,8 +227,9 @@ func TestCloneURLsBehindGateway(t *testing.T) {
 	body := w.Body.String()
 	for _, want := range []string{
 		`git clone http://` + viewHost + `/group/open.git`,
-		`outpost token create owner --app soft-serve`,
-		`git config --global http.http://` + viewHost + `/.extraHeader &#34;Outpost-Token: &lt;your token&gt;&#34;`,
+		`outpost token create owner <span class="nobr">--app</span> soft-serve`,
+		`<span class="nobr">-rs</span> T &amp;&amp; git config <span class="nobr">--global</span> http.http://` + viewHost + `/.extraHeader &#34;Outpost-Token: $T&#34;; unset T; echo`,
+		`git config <span class="nobr">--global</span> <span class="nobr">--unset</span> http.http://` + viewHost + `/.extraHeader`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

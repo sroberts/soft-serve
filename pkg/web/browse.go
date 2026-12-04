@@ -157,6 +157,13 @@ type CloneURLs struct {
 	// when they need one: behind Outpost's gateway, git has to send an
 	// Outpost access token in the Outpost-Token header.
 	HTTPSSetup string `json:"https_setup,omitempty"`
+	// HTTPSSetupPrompt is HTTPSSetup as the page offers it to paste: it
+	// reads the token without showing it, so nothing has to be edited by
+	// hand, a placeholder can't be saved by mistake, and the token stays
+	// out of the shell's history.
+	HTTPSSetupPrompt string `json:"-"`
+	// HTTPSSetupUndo is the git config command that removes the token.
+	HTTPSSetupUndo string `json:"-"`
 	// OutpostApp is the app an Outpost access token has to reach.
 	OutpostApp string `json:"-"`
 	// SSHHidden says the server serves SSH but no address for it is known
@@ -411,7 +418,10 @@ func (b *browser) cloneURLs(name string) CloneURLs {
 	if b.base != "" {
 		c.HTTPS = b.base + "/" + name + ".git"
 		if b.outpostApp != "" {
-			c.HTTPSSetup = `git config --global ` + shellWord("http."+b.base+"/.extraHeader") + ` "Outpost-Token: <your token>"`
+			key := shellWord("http." + b.base + "/.extraHeader")
+			c.HTTPSSetup = `git config --global ` + key + ` "Outpost-Token: <your token>"`
+			c.HTTPSSetupPrompt = `printf 'Outpost token: ' && read -rs T && git config --global ` + key + ` "Outpost-Token: $T"; unset T; echo`
+			c.HTTPSSetupUndo = `git config --global --unset ` + key
 			c.OutpostApp = b.outpostApp
 		}
 	}

@@ -317,7 +317,23 @@ mark { background: var(--accent-soft); color: inherit; border-radius: min(var(--
 .subnav a[aria-current="page"] { color: var(--text); font-weight: var(--weight-strong); box-shadow: inset 0 -2px var(--accent); }
 .repohead .desc { margin: 4px 0 0; color: var(--muted); }
 .repohead .access { margin: 4px 0 0; color: var(--muted); font-size: var(--text-meta); }
-.clone :is(.sshnote, .tokennote) { margin: 10px 0 0; font-size: var(--text-meta); }
+.clone .sshnote { margin: 10px 0 0; font-size: var(--text-meta); }
+/* HTTPS sign-in setup behind Outpost: a fold under the HTTPS command, so
+   anyone already set up sees only the commands. Its steps hang from the
+   command column, under the HTTPS line they lead to. */
+.clone .setup { margin: 6px 0 0 calc(3.5em + 8px); font-size: var(--text-meta); }
+.clone .setup > summary { color: var(--muted); font-size: var(--text-meta); width: max-content; max-width: 100%; }
+.clone .setup > summary:hover { color: var(--text); }
+.clone .steps { margin: 8px 0 0; padding-left: 2.5ch; color: var(--muted); }
+.clone .steps > li + li { margin-top: 10px; }
+.clone .steps > li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.clone .steps p { margin: 0; max-width: 72ch; }
+.clone .steps .cloneline { margin-top: 6px; }
+.clone .setup .recover { margin: 10px 0 0; max-width: 72ch; color: var(--muted); }
+.clone .nobr { white-space: nowrap; }
+/* On a phone the fold gives up its indent: it still sits right under the
+   HTTPS line, and the commands get the width back. */
+@media (max-width: 480px) { .clone .setup { margin-left: 0; } }
 .clone .downloads { margin: 10px 0 0; font-size: var(--text-meta); color: var(--muted); }
 
 .clone { margin: 12px 0 0; }

@@ -104,7 +104,7 @@ func TestCopyTargetsAdjacent(t *testing.T) {
 		}
 		for _, m := range button.FindAllStringSubmatch(string(b), -1) {
 			seen++
-			adjacent := regexp.MustCompile(`id="` + m[1] + `">[^<]*</code><button type="button" class="copybtn" data-copy="` + m[1] + `"`)
+			adjacent := regexp.MustCompile(`id="` + m[1] + `">[^\n]*?</code><button type="button" class="copybtn" data-copy="` + m[1] + `"`)
 			if !adjacent.Match(b) {
 				t.Errorf("%s: the copy button for %q doesn't follow its target", f, m[1])
 			}
