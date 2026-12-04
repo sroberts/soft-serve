@@ -77,11 +77,11 @@
       <summary>{{icon "chevron"}}Needs an Outpost access token: set up once per computer</summary>
       <ol class="steps">
         <li><p>On the machine running Outpost, as an Outpost admin, make a token for <code>{{.Repo.Clone.OutpostApp}}</code> and copy the token it prints:</p>
-          <div class="cloneline"><code class="copy" id="clone-mktoken">{{keepFlags (printf "outpost token create %s --app %s" (or .SignedIn "<you>") .Repo.Clone.OutpostApp)}}</code><button type="button" class="copybtn" data-copy="clone-mktoken" aria-label="Copy the command that makes a token" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
+          <div class="cloneline"><code class="copy" id="clone-mktoken">{{keepFlags (printf "outpost token create %s --app %s" (or (and .SignedIn (shellWord .SignedIn)) "<you>") (shellWord .Repo.Clone.OutpostApp))}}</code><button type="button" class="copybtn" data-copy="clone-mktoken" aria-label="Copy the command that makes a token" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
         <li><p>Then, on the computer you'll clone to, run this. At the <code>Outpost token:</code> prompt, paste the token and press Enter; nothing shows as you paste. It's saved in your <code>~/.gitconfig</code> for this server only, and kept out of your shell history.</p>
           <div class="cloneline"><code class="copy" id="clone-token">{{keepFlags .Repo.Clone.HTTPSSetupPrompt}}</code><button type="button" class="copybtn" data-copy="clone-token" aria-label="Copy the command that saves your token" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
         <li><p>Clone:</p>
-          <div class="cloneline"><code class="copy" id="clone-https-step">git clone {{.Repo.Clone.HTTPS}}</code><button type="button" class="copybtn" data-copy="clone-https-step" aria-label="Copy the HTTPS clone command" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
+          <div class="cloneline"><code class="copy" id="clone-https-step">git clone {{.Repo.Clone.HTTPS}}</code><button type="button" class="copybtn" data-copy="clone-https-step" aria-label="Copy the clone command for step 3" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
       </ol>
       <p class="recover">If git later asks for a username and password, or can't reach the repository, the token is missing or has expired: make a new one and run step 2 again, which replaces the old one. To remove it, run <code>{{keepFlags .Repo.Clone.HTTPSSetupUndo}}</code>.</p>
     </details>{{end}}

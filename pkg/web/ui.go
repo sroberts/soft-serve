@@ -67,6 +67,7 @@ var uiFS embed.FS
 var uiTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 	"ago":            ago,
 	"keepFlags":      keepFlags,
+	"shellWord":      shellWord,
 	"bytes":          func(n int64) string { return humanize.Bytes(uint64(max(n, 0))) }, //nolint:gosec
 	"comma":          func(n int) string { return humanize.Comma(int64(n)) },
 	"short":          func(s string) string { return s[:min(len(s), 7)] },

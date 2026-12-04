@@ -198,6 +198,17 @@ func TestKeepFlags(t *testing.T) {
 	}
 }
 
+// The token command an admin pastes quotes the signed-in username, so a
+// name with shell syntax in it can't make that command run something else.
+func TestCloneSetupQuotesUsername(t *testing.T) {
+	f := newViewFixture(t)
+	w := f.do(req{path: "/group/open", identity: f.outpost.token(t, "o'x;id", viewHost, nil)})
+	wantStatus(t, w, http.StatusOK, "repo page")
+	if want := `outpost token create &#39;o&#39;\&#39;&#39;x;id&#39; <span class="nobr">--app</span> soft-serve`; !strings.Contains(w.Body.String(), want) {
+		t.Errorf("page lacks %q", want)
+	}
+}
+
 // A browser's session cookie makes a request someone's behind the gateway,
 // so the git routes refuse what a browser says comes from another site.
 func TestGitRefusesCrossSiteRequests(t *testing.T) {
