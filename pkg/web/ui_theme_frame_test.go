@@ -75,6 +75,13 @@ func TestOutpostThemeEdgesMotionIcons(t *testing.T) {
 			t.Errorf("style.css lacks %s", decl)
 		}
 	}
+	// TestOutpostThemeTokens's pattern stops at a digit, so it never sees
+	// the numbered shadows; every read of them carries a fallback here.
+	for _, m := range regexp.MustCompile(`var\(--op-shadow-[0-9a-z-]*\s*([,)])`).FindAllStringSubmatch(css, -1) {
+		if m[1] != "," {
+			t.Errorf("%s has no fallback", m[0])
+		}
+	}
 	// Fields and buttons keep an edge however thin the theme's rules are.
 	for _, m := range regexp.MustCompile(`border: [^;]+ solid var\(--(field-border|primary)\)`).FindAllString(css, -1) {
 		if !strings.HasPrefix(m, "border: var(--edge) solid") {
