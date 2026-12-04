@@ -20,12 +20,15 @@
 <link rel="stylesheet" href="{{static "style.css"}}">
 <link rel="stylesheet" href="{{static "code.css"}}">
 <script src="{{static "copy.js"}}" defer></script>
+{{if .Frame}}<script src="{{static "frame.js"}}" defer></script>{{end}}
 {{if .Script}}<script src="{{static "issues.js"}}" defer></script>{{end}}
 {{if .Feed}}<link rel="alternate" type="application/atom+xml" title="{{.Title}}" href="{{.Feed}}">{{end}}
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
 <header class="site">
+  {{- /* Behind Outpost, frame.js points this at the portal and shows it; with no portal to go back to it stays hidden. */}}
+  {{if .Frame}}<a class="home" hidden data-frame-home>{{icon "back"}}<span class="visually-hidden">Back to </span><span class="portal">apps</span></a>{{end}}
   <a class="brand" href="/"><img class="mark" src="{{static "mark.svg"}}" alt="" width="20" height="20"><span class="name">{{.SiteName}}</span></a>
   {{if .Repo}}<span class="sep" aria-hidden="true">/</span><a class="crumb" href="{{repoURL .Repo.Name "" "" ""}}">{{.Repo.Name}}</a>{{end}}
   <span class="grow"></span>
@@ -33,7 +36,7 @@
   {{if .Admin}}<a class="who adminlink" href="/-/admin"{{if eq .Tab "users" "settings"}}{{if not .Repo}} aria-current="page"{{end}}{{end}}>Admin</a>{{end}}
   {{if .SignedIn}}
   <a class="who" href="/-/me" title="{{if .SoftServe}}Your account: Soft Serve user {{.SoftServe}}{{else}}No Soft Serve user is named {{.SignedIn}}, so you see public repositories only{{end}}">{{.SignedIn}}{{if not .SoftServe}} <span class="badge">public only</span>{{end}}</a>
-  <form method="post" action="/.outpost/logout"><button type="submit" class="link">Sign out</button></form>
+  <form method="post" action="/.outpost/logout" data-frame-signout><button type="submit" class="link">Sign out</button></form>
   {{else if .SoftServe}}<a class="who" href="/-/me">{{.SoftServe}}</a>{{end}}
   {{- /* On a phone under Outpost's theme the links above fold into this, so the repository's name has the room; style.css shows one or the other. */}}
   {{if and .Outpost (or .SoftServe .Admin .SignedIn)}}<details class="sitemenu">
@@ -42,7 +45,7 @@
       {{if .SoftServe}}<a href="/-/issues"{{if eq .Tab "myissues"}} aria-current="page"{{end}}>My issues</a>{{end}}
       {{if .Admin}}<a href="/-/admin"{{if eq .Tab "users" "settings"}}{{if not .Repo}} aria-current="page"{{end}}{{end}}>Admin</a>{{end}}
       {{if .SignedIn}}<a href="/-/me">{{.SignedIn}}</a>{{else if .SoftServe}}<a href="/-/me">{{.SoftServe}}</a>{{end}}
-      {{if .SignedIn}}<form method="post" action="/.outpost/logout"><button type="submit" class="link">Sign out</button></form>{{end}}
+      {{if .SignedIn}}<form method="post" action="/.outpost/logout" data-frame-signout><button type="submit" class="link">Sign out</button></form>{{end}}
     </div>
   </details>{{end}}
 </header>

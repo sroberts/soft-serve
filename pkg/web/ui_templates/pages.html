@@ -125,9 +125,9 @@
   {{end}}
 </ol>
 <nav class="pager" aria-label="More commits">
-  {{if .Prev}}<a href="{{commitsURL $.Repo.Name .Page .Prev}}">← Newer</a>{{end}}
+  {{if .Prev}}<a href="{{commitsURL $.Repo.Name .Page .Prev}}">{{icon "back"}}Newer</a>{{end}}
   <span class="muted">{{.Page.Total}} commit{{if ne .Page.Total 1}}s{{end}}</span>
-  {{if .Next}}<a href="{{commitsURL $.Repo.Name .Page .Next}}">Older →</a>{{end}}
+  {{if .Next}}<a href="{{commitsURL $.Repo.Name .Page .Next}}">Older{{icon "forward"}}</a>{{end}}
 </nav>
 {{end}}
 {{template "foot" .}}{{end}}

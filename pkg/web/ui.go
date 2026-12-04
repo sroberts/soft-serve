@@ -28,10 +28,10 @@ import (
 )
 
 // The web pages. Every page is server-rendered HTML under a strict
-// Content-Security-Policy; changes are plain form posts. Two scripts of our
-// own add to that: copy.js shows copy buttons on every page, and issues.js
-// gives the issue views shortcuts, menus and the board. Every page works
-// without them.
+// Content-Security-Policy; changes are plain form posts. Three scripts of
+// our own add to that: copy.js shows copy buttons on every page, issues.js
+// gives the issue views shortcuts, menus and the board, and behind Outpost
+// frame.js links home to the portal. Every page works without them.
 //
 // Routes, with repository names that may contain slashes:
 //
@@ -180,6 +180,11 @@ type page struct {
 	// Outpost is set when Outpost's gateway fronts us, so the pages link
 	// the operator's theme: the mode it names, "light", "dark" or "auto".
 	Outpost string
+	// Frame is set when Outpost's gateway fronts us, so the pages load
+	// frame.js, which reads /.outpost/frame.json and links home to the
+	// portal. It's separate from Outpost: the gateway names a theme only
+	// for a signed-in request, and the way home is wanted on every page.
+	Frame bool
 	// refMenu builds the branch and tag switcher; see RefMenu.
 	refMenu func(current string) *RefMenu
 }
@@ -735,6 +740,7 @@ func (h uiHandler) render(w http.ResponseWriter, r *http.Request, name string, p
 // renderStatus renders a page with a status other than 200.
 func (h uiHandler) renderStatus(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
 	p.Outpost = h.themeMode(r)
+	p.Frame = h.verifier != nil
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, name, p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", name, "err", err)
@@ -747,6 +753,7 @@ func (h uiHandler) renderStatus(w http.ResponseWriter, r *http.Request, status i
 
 func (h uiHandler) write(w http.ResponseWriter, r *http.Request, name string, p page) {
 	p.Outpost = h.themeMode(r)
+	p.Frame = h.verifier != nil
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, name, p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", name, "err", err)
@@ -795,7 +802,7 @@ func setPageHeaders(w http.ResponseWriter) {
 // staticBody is a stylesheet's or icon's content, by name.
 func staticBody(name string) []byte {
 	switch name {
-	case "style.css", "issues.js", "copy.js", "mark.svg", "favicon-32.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png":
+	case "style.css", "issues.js", "copy.js", "frame.js", "mark.svg", "favicon-32.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png":
 		b, _ := uiFS.ReadFile("ui_static/" + name)
 		return b
 	case "code.css":
