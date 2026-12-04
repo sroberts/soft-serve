@@ -407,9 +407,16 @@ Things to know:
   checks SSH keys as usual. Every connection reaches Soft Serve from
   `127.0.0.1`, so its logs can't tell callers apart by address.
 - **Git over HTTPS goes through the gateway.** Git can't do a browser login, so
-  send an Outpost access token with each request:
-  `git -c http.extraHeader="Outpost-Token: opat_..." clone https://soft-serve.<tailnet>.ts.net/<repo>`.
-  Soft Serve's own HTTP authentication still applies on top.
+  it sends an Outpost access token with each request instead. Make one for
+  the user (`outpost token create <user> --app soft-serve`), then tell git
+  to send it to this server, once per computer:
+  `git config --global http.https://soft-serve.<tailnet>.ts.net/.extraHeader "Outpost-Token: opat_..."`.
+  The gateway swaps the token for an identity token, and you clone, fetch and
+  push as the Soft Serve user with the same name as your Outpost user, with
+  the same access checks as SSH. An Outpost user with no Soft Serve account
+  of that name gets anonymous access. Soft Serve credentials sent in
+  `Authorization` (a Soft Serve access token, say) still take precedence. The
+  clone panel in the web view shows the HTTPS URL and this command.
 - **The Git daemon isn't forwarded.** `git://` has no authentication, so it
   stays on loopback. Set `SOFT_SERVE_GIT_ENABLED=false` if you don't want it at
   all.

@@ -95,6 +95,9 @@ type browser struct {
 	// ssh is the ssh:// address the caller can clone from, or "" for none
 	// (see sshURL).
 	ssh string
+	// outpostApp is our name in Outpost when its gateway fronts us, where
+	// git over HTTPS signs in with an Outpost access token; "" otherwise.
+	outpostApp string
 	// owner is the caller's own author emails, for telling their commits
 	// from everyone else's: the email Outpost's sign-in gives, if any.
 	owner []string
@@ -150,6 +153,12 @@ type RepoInfo struct {
 type CloneURLs struct {
 	SSH   string `json:"ssh,omitempty"`
 	HTTPS string `json:"https,omitempty"`
+	// HTTPSSetup is the git config command that makes HTTPS clones work,
+	// when they need one: behind Outpost's gateway, git has to send an
+	// Outpost access token in the Outpost-Token header.
+	HTTPSSetup string `json:"https_setup,omitempty"`
+	// OutpostApp is the app an Outpost access token has to reach.
+	OutpostApp string `json:"-"`
 	// SSHHidden says the server serves SSH but no address for it is known
 	// that would work for this caller, so an admin can be told what to set.
 	SSHHidden bool `json:"-"`
@@ -401,6 +410,10 @@ func (b *browser) cloneURLs(name string) CloneURLs {
 	}
 	if b.base != "" {
 		c.HTTPS = b.base + "/" + name + ".git"
+		if b.outpostApp != "" {
+			c.HTTPSSetup = `git config --global http.` + b.base + `/.extraHeader "Outpost-Token: <your token>"`
+			c.OutpostApp = b.outpostApp
+		}
 	}
 	return c
 }

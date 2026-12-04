@@ -317,7 +317,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: min(var(--
 .subnav a[aria-current="page"] { color: var(--text); font-weight: var(--weight-strong); box-shadow: inset 0 -2px var(--accent); }
 .repohead .desc { margin: 4px 0 0; color: var(--muted); }
 .repohead .access { margin: 4px 0 0; color: var(--muted); font-size: var(--text-meta); }
-.clone .sshnote { margin: 10px 0 0; font-size: var(--text-meta); }
+.clone :is(.sshnote, .tokennote) { margin: 10px 0 0; font-size: var(--text-meta); }
 .clone .downloads { margin: 10px 0 0; font-size: var(--text-meta); color: var(--muted); }
 
 .clone { margin: 12px 0 0; }

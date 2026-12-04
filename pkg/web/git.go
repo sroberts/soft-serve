@@ -33,6 +33,8 @@ type GitRoute struct {
 	method  []string
 	handler http.HandlerFunc
 	path    string
+	// verifier checks Outpost identity tokens, when the gateway fronts us.
+	verifier *outpostVerifier
 }
 
 var _ http.Handler = GitRoute{}
@@ -54,7 +56,7 @@ func (g GitRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	withAccess(g.handler)(w, r)
+	withAccess(g.verifier, g.handler)(w, r)
 }
 
 var (
@@ -103,17 +105,25 @@ func withParams(next http.Handler) http.Handler {
 	})
 }
 
-// GitController is a router for git services.
-func GitController(_ context.Context, r *mux.Router) {
+// GitController is a router for git services. v checks Outpost identity
+// tokens, when the gateway fronts us, and is nil otherwise.
+//
+// Behind the gateway a request can be someone's because of their browser's
+// session cookie, so another site could make a push on their behalf; the
+// routes refuse requests a browser says come from another site, as the API's
+// do. git itself sends neither Origin nor Sec-Fetch-Site, so it isn't affected.
+func GitController(ctx context.Context, r *mux.Router, v *outpostVerifier) {
+	cop := crossOriginProtection(ctx)
 	basePrefix := "/{repo:.*}"
 	for _, route := range gitRoutes {
+		route.verifier = v
 		// NOTE: withParam must always be the outermost wrapper, otherwise the
 		// request vars will not be set.
-		r.Handle(basePrefix+route.path, withParams(route))
+		r.Handle(basePrefix+route.path, withParams(cop.Handler(route)))
 	}
 
 	// Handle go-get. Any other GET of a repository path is a web page.
-	r.Handle(basePrefix, withParams(withCaller(http.HandlerFunc(GoGetHandler)))).Methods(http.MethodGet).Queries("go-get", "1")
+	r.Handle(basePrefix, withParams(withCaller(v, http.HandlerFunc(GoGetHandler)))).Methods(http.MethodGet).Queries("go-get", "1")
 }
 
 var gitRoutes = []GitRoute{
@@ -198,11 +208,23 @@ func askCredentials(w http.ResponseWriter, _ *http.Request) {
 
 // identify stores the authenticated caller in the request context and
 // returns the authentication error, if any.
-func identify(r *http.Request) (*http.Request, error) {
+//
+// Credentials in Authorization come first. Without them, and behind Outpost's
+// gateway, the caller is the Soft Serve user named by the verified
+// X-Outpost-Identity token: how git reaches us there, sending an Outpost
+// access token the gateway exchanges for one. An Outpost user with no Soft
+// Serve account of that name is anonymous, as on the web pages.
+func identify(r *http.Request, v *outpostVerifier) (*http.Request, error) {
 	ctx := r.Context()
 	logger := log.FromContext(ctx)
 
-	user, err := authenticate(r, mux.Vars(r)["repo"])
+	var user proto.User
+	var err error
+	if r.Header.Get("Authorization") == "" && v != nil {
+		user, err = gatewayUser(r, v)
+	} else {
+		user, err = authenticate(r, mux.Vars(r)["repo"])
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidToken):
@@ -217,6 +239,26 @@ func identify(r *http.Request) (*http.Request, error) {
 	}
 
 	return r.WithContext(proto.WithUserContext(ctx, user)), err
+}
+
+// gatewayUser is the Soft Serve user the gateway's identity token names, or
+// proto.ErrUserNotFound when there is no token or no such user. A token that
+// fails to verify is logged and treated as no token: the gateway removes any
+// X-Outpost-Identity it didn't set, so a bad one is a neighbour on this
+// machine, not a git client with the wrong credentials.
+func gatewayUser(r *http.Request, v *outpostVerifier) (proto.User, error) {
+	ctx := r.Context()
+	id, err := v.verifyIdentity(r)
+	if err != nil {
+		if !errors.Is(err, errNoIdentity) {
+			log.FromContext(ctx).Warn("ignoring outpost identity", "err", err)
+		}
+		return nil, proto.ErrUserNotFound
+	}
+	if u := softServeUser(ctx, id.name); u != nil {
+		return u, nil
+	}
+	return nil, proto.ErrUserNotFound
 }
 
 // badCredentials reports whether the caller sent credentials that failed.
@@ -340,9 +382,9 @@ func requireCaller(w http.ResponseWriter, r *http.Request) bool {
 
 // withCaller authenticates the caller without authorizing a repository.
 // Handlers behind it must check access to any repository they reveal.
-func withCaller(next http.Handler) http.HandlerFunc {
+func withCaller(v *outpostVerifier, next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r, err := identify(r)
+		r, err := identify(r, v)
 		if !requireCaller(w, r) {
 			return
 		}
@@ -358,9 +400,9 @@ func withCaller(next http.Handler) http.HandlerFunc {
 
 // withAccess authenticates the caller and authorizes them for the requested
 // repository.
-func withAccess(next http.Handler) http.HandlerFunc {
+func withAccess(v *outpostVerifier, next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r, err := identify(r)
+		r, err := identify(r, v)
 		if !requireCaller(w, r) {
 			return
 		}

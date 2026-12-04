@@ -77,15 +77,17 @@ func softServeUser(ctx context.Context, name string) proto.User {
 	return u
 }
 
-// cloneBase is where HTTPS clone URLs point, or "" for none. Behind the
-// Outpost gateway, git over HTTPS can't authenticate: the gateway wants its
-// own login, and Soft Serve's git endpoints don't take Outpost's identity.
-// So no HTTPS clone URL is offered there; SSH is the way in.
-func cloneBase(r *http.Request, v *outpostVerifier) string {
+// newCallerBrowser is the browser for a web, REST or MCP request: HTTPS clone
+// URLs at the address the caller reached us at, and behind the gateway, the
+// Outpost app name an access token for git has to reach.
+func newCallerBrowser(r *http.Request, c caller, v *outpostVerifier) *browser {
+	ctx := r.Context()
+	b := newBrowser(ctx, c.user, baseURL(r), sshURL(config.FromContext(ctx), r))
+	b.owner = ownerFor(ctx, c.outpostEmail)
 	if v != nil {
-		return ""
+		b.outpostApp = v.service
 	}
-	return baseURL(r)
+	return b
 }
 
 // baseURL is the scheme and host the caller reached us at. Behind Outpost

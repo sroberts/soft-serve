@@ -1,0 +1,165 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/matryer/is"
+)
+
+// gitAt runs git in dir, sending the extra header to the server when it isn't
+// empty, as git does once http.extraHeader is set. It returns git's output
+// and whether it succeeded.
+func gitAt(t *testing.T, dir, header string, args ...string) (string, bool) {
+	t.Helper()
+	full := []string{"-c", "credential.helper=", "-c", "core.askPass=true"}
+	if header != "" {
+		full = append(full, "-c", "http.extraHeader="+header)
+	}
+	cmd := exec.CommandContext(t.Context(), "git", append(full, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0",
+		"GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com",
+		"GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.com")
+	out, err := cmd.CombinedOutput()
+	return string(out), err == nil
+}
+
+// Behind Outpost's gateway, git reaches us with an Outpost access token the
+// gateway exchanges for X-Outpost-Identity. The identity is the Soft Serve
+// user of the same name, with the same access checks as SSH.
+func TestGitThroughGateway(t *testing.T) {
+	f := newViewFixture(t)
+	srv := httptest.NewServer(f.handler)
+	t.Cleanup(srv.Close)
+	as := func(user string) string {
+		return outpostIdentityHeader + ": " + f.outpost.token(t, user, viewHost, nil)
+	}
+	clone := func(t *testing.T, header, repo string) (string, bool) {
+		t.Helper()
+		return gitAt(t, t.TempDir(), header, "clone", "-q", srv.URL+"/"+repo+".git", "out")
+	}
+
+	t.Run("an identity reads what its user may read", func(t *testing.T) {
+		out, ok := clone(t, as("owner"), "secret")
+		if !ok {
+			t.Fatalf("owner clone of secret failed:\n%s", out)
+		}
+	})
+
+	t.Run("no identity is anonymous", func(t *testing.T) {
+		if out, ok := clone(t, "", "secret"); ok {
+			t.Fatalf("anonymous clone of secret worked:\n%s", out)
+		}
+		if out, ok := clone(t, "", "group/open"); !ok {
+			t.Fatalf("anonymous clone of a public repo failed:\n%s", out)
+		}
+	})
+
+	t.Run("another user's identity is theirs", func(t *testing.T) {
+		if out, ok := clone(t, as("stranger"), "secret"); ok {
+			t.Fatalf("stranger cloned secret:\n%s", out)
+		}
+	})
+
+	t.Run("an Outpost user with no account is anonymous", func(t *testing.T) {
+		if out, ok := clone(t, as("ghost"), "secret"); ok {
+			t.Fatalf("ghost cloned secret:\n%s", out)
+		}
+		if out, ok := clone(t, as("ghost"), "group/open"); !ok {
+			t.Fatalf("ghost couldn't clone a public repo:\n%s", out)
+		}
+	})
+
+	t.Run("a token that doesn't verify is ignored", func(t *testing.T) {
+		forged := f.outpost.token(t, "owner", viewHost, func(c *jwt.MapClaims) { (*c)["svc"] = "something-else" })
+		if out, ok := clone(t, outpostIdentityHeader+": "+forged, "secret"); ok {
+			t.Fatalf("forged identity cloned secret:\n%s", out)
+		}
+		if out, ok := clone(t, "X-Outpost-User: owner", "secret"); ok {
+			t.Fatalf("X-Outpost-User alone cloned secret:\n%s", out)
+		}
+	})
+
+	// Every push starts by asking for receive-pack's refs, which is where
+	// access is checked. (A whole push would run the server's hooks, which
+	// here would be this test binary.)
+	t.Run("pushes need write access", func(t *testing.T) {
+		is := is.New(t)
+		path := "/group/open.git/info/refs?service=git-receive-pack"
+		for _, c := range []struct {
+			user string
+			want int
+		}{{"owner", http.StatusOK}, {"stranger", http.StatusForbidden}, {"ghost", http.StatusUnauthorized}, {"", http.StatusUnauthorized}} {
+			r := req{path: path}
+			if c.user != "" {
+				r.identity = f.outpost.token(t, c.user, viewHost, nil)
+			}
+			is.Equal(f.do(r).Code, c.want) // push access for c.user
+		}
+	})
+}
+
+// Credentials in Authorization still come first behind the gateway: a bad
+// one is refused rather than falling back on the identity.
+func TestGitGatewayAuthorizationFirst(t *testing.T) {
+	is := is.New(t)
+	f := newViewFixture(t)
+	w := f.do(req{
+		path:     "/secret.git/info/refs?service=git-upload-pack",
+		auth:     "Token nope",
+		identity: f.outpost.token(t, "owner", viewHost, nil),
+	})
+	is.Equal(w.Code, http.StatusUnauthorized)
+
+	w = f.do(req{path: "/secret.git/info/refs?service=git-upload-pack", auth: "Token " + f.ownerToken})
+	is.Equal(w.Code, http.StatusOK)
+}
+
+// A browser's session cookie makes a request someone's behind the gateway,
+// so the git routes refuse what a browser says comes from another site.
+func TestGitRefusesCrossSiteRequests(t *testing.T) {
+	is := is.New(t)
+	f := newViewFixture(t)
+	id := f.outpost.token(t, "owner", viewHost, nil)
+	for _, h := range []map[string]string{
+		{"Sec-Fetch-Site": "cross-site"},
+		{"Origin": "https://evil.example"},
+	} {
+		w := f.do(req{method: http.MethodPost, path: "/group/open.git/git-receive-pack", identity: id, header: h})
+		is.Equal(w.Code, http.StatusForbidden)
+	}
+	// Reads are safe methods and still answered.
+	w := f.do(req{path: "/secret.git/info/refs?service=git-upload-pack", identity: id, header: map[string]string{"Sec-Fetch-Site": "cross-site"}})
+	is.Equal(w.Code, http.StatusOK)
+}
+
+// Behind the gateway the clone panel offers HTTPS, with the command that
+// makes git send an Outpost access token.
+func TestCloneURLsBehindGateway(t *testing.T) {
+	is := is.New(t)
+	f := newViewFixture(t)
+
+	w := f.do(req{path: "/group/open", identity: f.outpost.token(t, "owner", viewHost, nil)})
+	wantStatus(t, w, http.StatusOK, "repo page")
+	body := w.Body.String()
+	for _, want := range []string{
+		`git clone http://` + viewHost + `/group/open.git`,
+		`outpost token create owner --app soft-serve`,
+		`git config --global http.http://` + viewHost + `/.extraHeader &#34;Outpost-Token: &lt;your token&gt;&#34;`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+
+	direct := &viewFixture{handler: newRouter(f.ctx, nil)}
+	w = direct.do(req{path: "/group/open"})
+	is.True(!strings.Contains(w.Body.String(), "Outpost-Token"))
+}
