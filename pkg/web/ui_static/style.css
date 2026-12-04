@@ -329,7 +329,8 @@ mark { background: var(--accent-soft); color: inherit; border-radius: min(var(--
 .clone .steps > li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
 .clone .steps p { margin: 0; max-width: 72ch; }
 .clone .steps .cloneline { margin-top: 6px; }
-.clone .setup .recover { margin: 10px 0 0; max-width: 72ch; color: var(--muted); }
+.clone .setup .recover { margin: 12px 0 0; max-width: 72ch; color: var(--muted); }
+.clone .steps p.aside { margin-top: 6px; }
 .clone .nobr { white-space: nowrap; }
 /* On a phone the fold gives up its indent: it still sits right under the
    HTTPS line, and the commands get the width back. */
