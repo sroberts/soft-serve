@@ -60,6 +60,9 @@ var icons = map[string]string{
 	"feed":  `<path d="M3 2.75a10.25 10.25 0 0 1 10.25 10.25"/><path d="M3 7a6 6 0 0 1 6 6"/><circle cx="3.75" cy="12.25" r="1.25" fill="currentColor" stroke="none"/>`,
 	// The site bar's menu, on a phone.
 	"menu": `<path d="M2.75 4.25h10.5M2.75 8h10.5M2.75 11.75h10.5"/>`,
+	// Going back and forth: the way home to Outpost's portal, and paging.
+	"back":    `<path d="M13.25 8H2.75"/><path d="M6.75 4 2.75 8l4 4"/>`,
+	"forward": `<path d="M2.75 8h10.5"/><path d="M9.25 4l4 4-4 4"/>`,
 }
 
 // diffIcon draws how a file changed: added, modified, deleted or renamed.
