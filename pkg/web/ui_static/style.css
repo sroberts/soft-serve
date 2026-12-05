@@ -27,17 +27,33 @@
   --ss-st-progress: #8f5b00; /* 5.6:1 on white, for "Started" as text too */
   --ss-st-review: #1a7f37;
   --ss-st-done: #6d3fd8;
-  /* Type roles, smallest first. Code is set at --text-meta throughout. */
-  --text-micro: 0.75rem;     /* badges, column labels, chart captions */
-  --text-meta: 0.8125rem;    /* metadata, hints, notes, code */
-  --text-ui: 0.875rem;       /* controls, field labels, secondary links */
-  --text-body: 0.9375rem;    /* the interface's running text */
-  --text-lead: 1rem;         /* list item titles, section headings, prose */
-  --text-heading: 1.125rem;  /* page sections, card titles, a file's path */
-  --text-title: 1.25rem;     /* a page's heading inside a repository */
-  --text-display: 1.375rem;  /* a page's own heading, a repository's name */
+  /* Type roles, smallest first. Under a theme they are its type scale
+     (--op-text-*), and roles between its steps are derived from it, so
+     the interface grows and shrinks with the theme's density. The
+     fallbacks are Soft Serve's own sizes. A file's code and a README are
+     content, read at their own sizes: --text-code and --text-read. */
+  --text-micro: max(0.75rem, calc(var(--op-text-base, 0.9375rem) * 0.8)); /* badges, column labels, chart captions */
+  --text-meta: var(--op-text-sm, 0.8125rem);    /* metadata, hints, notes */
+  --text-ui: calc(var(--op-text-base, 0.9375rem) * 14 / 15); /* controls, field labels, secondary links */
+  --text-body: var(--op-text-base, 0.9375rem);  /* the interface's running text */
+  --text-lead: var(--op-text-lg, 1rem);         /* list item titles, section headings */
+  --text-heading: var(--op-text-xl, 1.125rem);  /* page sections, card titles, a file's path */
+  /* Between the theme's two largest steps: one derived from the base
+     alone would fall below --text-heading on a scale wider than ours. */
+  --text-title: calc((var(--op-text-xl, 1.125rem) + var(--op-text-2xl, 1.375rem)) / 2); /* a page's heading inside a repository */
+  --text-display: var(--op-text-2xl, 1.375rem); /* a page's own heading, a repository's name */
+  --text-code: 0.8125rem;    /* a file's lines, diffs, blame, search results */
+  --text-read: 1rem;         /* a README's prose */
+  --leading: var(--op-leading, 1.55);
   --weight-label: 500;
-  --weight-strong: 600;
+  --weight-strong: var(--op-weight-strong, 600);
+  /* The spacing unit, and the height of buttons and fields. */
+  --space: var(--op-space, 0.5rem);
+  --control-height: var(--op-control-height, 2.375rem);
+  /* A button's or search field's padding, which makes it the theme's
+     control height: a line of its text (1lh) and its border make up the
+     rest. Without a theme, the 7px it has always had. */
+  --control-pad: max(calc(var(--space) * 0.875), calc((var(--op-control-height, 0px) - 1lh) / 2 - 1px));
 }
 /* Outpost's theme sets its own color-scheme; :where() leaves it the win. */
 :where(:root) { color-scheme: light dark; }
@@ -158,7 +174,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: var(--text-body)/1.55 var(--sans);
+  font: var(--text-body)/var(--leading) var(--sans);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -185,11 +201,13 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
 .skip:focus { top: 8px; text-decoration: none; }
 
 code, pre { font-family: var(--mono); font-size: var(--text-meta); }
+/* Code that is content, in a file or a README, keeps its own size. */
+:is(.file, .readme, .markdown) :is(code, pre) { font-size: var(--text-code); }
 
 main {
   max-width: 1040px;
   margin: 0 auto;
-  padding: 24px 16px 64px;
+  padding: calc(var(--space) * 3) 16px 64px;
 }
 
 /* Header */
@@ -197,8 +215,8 @@ main {
 .site {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
+  gap: var(--space);
+  padding: calc(var(--space) * 1.5) 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   min-width: 0;
@@ -244,6 +262,8 @@ main {
 /* Prose and labels don't leave one word on a line; headings balance. */
 p, label, .check span { text-wrap: pretty; }
 h1, h2 { text-wrap: balance; }
+/* Headings take the theme's strong weight; without one, the browser's bold. */
+:where(h1, h2, h3, h4, h5, h6) { font-weight: var(--op-weight-strong, bold); }
 
 /* Names, messages and descriptions come from repositories: a right-to-left
    name mustn't reorder the text around it, and one long unbroken word
@@ -296,7 +316,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: min(var(--
 }
 
 .repos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.repos li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.repos li { padding: calc(var(--space) * 1.75) 0; border-bottom: 1px solid var(--line); }
 .repos .repo { font-weight: var(--weight-strong); font-size: var(--text-lead); margin-right: 6px; }
 .repos .desc { margin: 4px 0 0; }
 .repos .meta { margin: 4px 0 0; color: var(--muted); font-size: var(--text-meta); }
@@ -379,7 +399,7 @@ pre.plain.commands > span { display: block; padding-left: 2ch; text-indent: -2ch
   position: relative;
 }
 :is(.tabs, .tablinks) > a {
-  padding: 8px 0;
+  padding: var(--space) 0;
   margin-bottom: -1px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
@@ -448,7 +468,7 @@ pre.plain.commands > span { display: block; padding-left: 2ch; text-indent: -2ch
 }
 @media (hover: hover) { .refmenu li a:hover { background: var(--bg); text-decoration: none; } }
 .refmenu li a[aria-current] { font-weight: var(--weight-strong); }
-.refmenu li a[aria-current]::after { content: "current"; margin-left: auto; font: 400 0.75rem var(--sans); color: var(--muted); }
+.refmenu li a[aria-current]::after { content: "current"; margin-left: auto; font: 400 var(--text-micro) var(--sans); color: var(--muted); }
 .refmenu .all { display: block; margin-top: 6px; padding: 9px 14px 5px; border-top: 1px solid var(--line); font-size: var(--text-meta); }
 .refs .backnote { margin: 0 0 14px; font-size: var(--text-ui); }
 
@@ -486,7 +506,7 @@ table { border-collapse: collapse; width: 100%; }
   border-radius: var(--radius);
   overflow: hidden;
 }
-.files td { padding: 7px 12px; border-top: 1px solid var(--line); }
+.files td { padding: calc(var(--space) * 0.875) calc(var(--space) * 1.5); border-top: 1px solid var(--line); }
 .files .icon { width: 16px; color: var(--muted); padding-right: 0; line-height: 0; }
 .files .icon .ic { vertical-align: -3px; }
 .files .ic-folder { color: var(--accent); }
@@ -497,7 +517,7 @@ table { border-collapse: collapse; width: 100%; }
 .files .last a { color: var(--muted); }
 .files .last a:hover { color: var(--accent); }
 .files .when { color: var(--muted); font-size: var(--text-meta); white-space: nowrap; text-align: right; width: 1%; }
-.files thead td { padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--text-meta); }
+.files thead td { padding: calc(var(--space) * 1.125) calc(var(--space) * 1.5); background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--text-meta); }
 /* width 0 and min-width 100%: the row fills its cell but never widens the table. */
 :is(.files, .file) .latest .row { display: flex; gap: 8px; align-items: baseline; width: 0; min-width: 100%; overflow: hidden; }
 :is(.files, .file) .latest a:not(.sha) { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -519,7 +539,7 @@ table { border-collapse: collapse; width: 100%; }
   flex-wrap: wrap;
   gap: 4px 16px;
   align-items: center;
-  padding: 8px 14px;
+  padding: var(--space) calc(var(--space) * 1.75);
   border-bottom: 1px solid var(--line);
   font-size: var(--text-meta);
   color: var(--muted);
@@ -532,7 +552,7 @@ table { border-collapse: collapse; width: 100%; }
 
 /* A README is read, not scanned: a size up from the interface, more
    leading, and lines kept to a readable length. */
-.markdown { padding: 8px 28px 24px; overflow-wrap: break-word; font-size: var(--text-lead); line-height: 1.6; }
+.markdown { padding: 8px 28px 24px; overflow-wrap: break-word; font-size: var(--text-read); line-height: 1.6; }
 /* 38em is about 75 characters of this face; ch measures a "0", which
    let lines run to 100. */
 .markdown :is(p, ul, ol, blockquote, dl) { max-width: 38em; }
@@ -568,7 +588,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chroma { margin: 0; background: transparent !important; }
 
 /* A file's lines: numbers that select, and the selection. */
-.lines { border-spacing: 0; width: 100%; font-family: var(--mono); font-size: var(--text-meta); line-height: 1.5; tab-size: 4; }
+.lines { border-spacing: 0; width: 100%; font-family: var(--mono); font-size: var(--text-code); line-height: 1.5; tab-size: 4; }
 .lines td { padding: 0; vertical-align: top; }
 .lines tr:first-child td { padding-top: 10px; }
 .lines tr:last-child td { padding-bottom: 10px; }
@@ -587,7 +607,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2px 16px;
-  padding: 10px 14px;
+  padding: calc(var(--space) * 1.25) calc(var(--space) * 1.75);
   border-top: 1px solid var(--line);
 }
 .commits li:first-child { border-top: 0; }
@@ -646,7 +666,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 .filediff .cut { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); font-size: var(--text-meta); }
 .diffscroll { overflow-x: auto; }
 
-.difftable { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--mono); font-size: var(--text-meta); line-height: 1.45; tab-size: 4; }
+.difftable { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--mono); font-size: var(--text-code); line-height: 1.45; tab-size: 4; }
 .difftable td { padding: 0; vertical-align: top; }
 .difftable .ln { width: 1%; padding: 0 8px; text-align: right; color: var(--muted); user-select: none; white-space: nowrap; }
 .difftable .dl { white-space: pre; padding: 0 14px 0 6px; }
@@ -675,7 +695,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 .refs h2 { font-size: var(--text-lead); margin: 20px 0 8px; }
 .refs h2:first-child { margin-top: 0; }
 .refs ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.refs li { display: flex; gap: 10px 16px; align-items: baseline; padding: 10px 14px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.refs li { display: flex; gap: 10px 16px; align-items: baseline; padding: calc(var(--space) * 1.25) calc(var(--space) * 1.75); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .refs li:first-child { border-top: 0; }
 .refs .refmain { flex: 1; min-width: 0; }
 .refs .refname { font-family: var(--mono); font-size: var(--text-ui); font-weight: var(--weight-strong); }
@@ -696,7 +716,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 input[type="search"], .compareform input {
   font: inherit;
   font-size: var(--text-ui);
-  padding: 7px 10px;
+  padding: var(--control-pad) 10px;
   border: 1px solid var(--field-border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -709,7 +729,7 @@ button[type="submit"]:not(.link) {
   font: inherit;
   font-size: var(--text-ui);
   font-weight: var(--weight-strong);
-  padding: 7px 14px;
+  padding: var(--control-pad) 14px;
   border: 1px solid var(--primary);
   border-radius: var(--radius);
   background: var(--primary);
@@ -744,7 +764,7 @@ form.search input { flex: 1; }
 
 .file.hit { margin-top: 12px; }
 .file.hit > header a { font-family: var(--mono); color: var(--text); }
-.matches { font-family: var(--mono); font-size: var(--text-meta); tab-size: 4; }
+.matches { font-family: var(--mono); font-size: var(--text-code); tab-size: 4; }
 .matches td { padding: 3px 0; vertical-align: top; }
 .matches .ln { width: 1%; padding: 3px 12px 3px 14px; text-align: right; white-space: nowrap; }
 .matches .ln a { color: var(--muted); }
@@ -754,7 +774,7 @@ form.search input { flex: 1; }
 
 /* Blame */
 
-.blame { border-spacing: 0; width: 100%; font-family: var(--mono); font-size: var(--text-meta); line-height: 1.5; }
+.blame { border-spacing: 0; width: 100%; font-family: var(--mono); font-size: var(--text-code); line-height: 1.5; }
 .blame td { padding: 0; vertical-align: top; }
 .blame tr.start td { border-top: 1px solid var(--line); }
 .blame tr.start:first-child td { border-top: 0; }
@@ -764,7 +784,7 @@ form.search input { flex: 1; }
   padding: 0 12px;
   font-family: var(--sans);
   font-size: var(--text-micro);
-  line-height: calc(var(--text-meta) * 1.5); /* a code line, so the first row lines up */
+  line-height: calc(var(--text-code) * 1.5); /* a code line, so the first row lines up */
   background: var(--bg);
   border-right: 1px solid var(--line);
 }
@@ -861,7 +881,7 @@ a.button {
   display: inline-block;
   font-size: var(--text-ui);
   font-weight: var(--weight-strong);
-  padding: 7px 14px;
+  padding: var(--control-pad) 14px;
   border: 1px solid var(--primary);
   border-radius: var(--radius);
   background: var(--primary);
@@ -912,7 +932,7 @@ input[type="text"], input[type="url"], input[type="password"], input[type="date"
   width: 100%;
   /* One height for text fields and menus, so a row of them lines up. */
   box-sizing: border-box;
-  height: 2.375rem;
+  height: var(--control-height);
 }
 select:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; font-size: var(--text-ui); }
@@ -981,7 +1001,7 @@ pre.payload { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px 
   .compareform .dots { display: none; }
   .refs li { flex-wrap: wrap; }
   .refs .refactions { flex-basis: 100%; }
-  main { padding: 16px 16px 48px; }
+  main { padding: calc(var(--space) * 2) 16px 48px; }
   .markdown { padding: 4px 16px 16px; }
   .commits li { grid-template-columns: 1fr; }
   .commits .sha { grid-column: 1; grid-row: auto; }
@@ -1051,7 +1071,7 @@ pre.payload { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px 
   label.check { margin: 10px 0; }
   label.check input { width: 20px; height: 20px; }
   button.link { min-height: 24px; }
-  .blame .who { line-height: calc(var(--text-meta) * 1.85); }
+  .blame .who { line-height: calc(var(--text-code) * 1.85); }
 
   /* The site bar's links fill its height. */
   .site { padding-block: 0; }
@@ -1063,11 +1083,11 @@ pre.payload { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px 
   input[type="search"], .compareform input,
   form.find input, form.find button[type="submit"]:not(.link),
   /* 16px exactly: iOS zooms into a field set any smaller. */
-  button[type="submit"]:not(.link) { min-height: 44px; font-size: 16px; }
-  a.button { display: inline-flex; align-items: center; min-height: 44px; }
+  button[type="submit"]:not(.link) { min-height: max(var(--op-control-height, 2.75rem), 2.75rem); font-size: 16px; }
+  a.button { display: inline-flex; align-items: center; min-height: max(var(--op-control-height, 2.75rem), 2.75rem); }
   /* A row's own action fills the row's height, not just its word. */
   .refs li a.rowaction { padding: 12px 8px; margin: -12px -8px -12px 0; }
-  input[type="text"], input[type="url"], input[type="password"], input[type="date"], select { height: 44px; font-size: 16px; }
+  input[type="text"], input[type="url"], input[type="password"], input[type="date"], select { height: max(var(--op-control-height, 2.75rem), 2.75rem); font-size: 16px; }
   .compareform .dots { padding-bottom: 12px; }
 
   /* Tabs: wide screens keep the underline, so the links grow down to it. */
@@ -1170,7 +1190,7 @@ a, button, input, select, textarea, label, summary { touch-action: manipulation;
 /* Clear the notch, the rounded corners and the home indicator. With the
    status bar drawn over the page, the header's own colour runs under it. */
 .site {
-  padding-top: max(12px, env(safe-area-inset-top));
+  padding-top: max(calc(var(--space) * 1.5), env(safe-area-inset-top));
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
 }
@@ -1194,7 +1214,7 @@ main {
 .issuebar h1 { margin: 0; font-size: var(--text-display); }
 .issuebar .subnav { margin: 0; }
 .issuefilter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 18px; font-size: var(--text-ui); }
-.issuefilter input[type="search"] { flex: 1 1 16rem; height: 2.375rem; }
+.issuefilter input[type="search"] { flex: 1 1 16rem; height: var(--control-height); }
 .issuefilter select { width: auto; flex: 0 1 auto; }
 .issuefilter .clear { white-space: nowrap; }
 /* On a phone the scope tabs become this menu; elsewhere the tabs do. */
@@ -1202,7 +1222,7 @@ main {
 /* The filters fold away until wanted; open when any is on. The menus
    inside still go with the form when it's closed. */
 .issuefilter .filters { display: contents; }
-.issuefilter .filters > summary { display: inline-flex; align-items: center; gap: 6px; height: 2.375rem; padding: 0 12px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-weight: var(--weight-label); cursor: pointer; list-style: none; }
+.issuefilter .filters > summary { display: inline-flex; align-items: center; gap: 6px; height: var(--control-height); padding: 0 12px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-weight: var(--weight-label); cursor: pointer; list-style: none; }
 .issuefilter .filters > summary::-webkit-details-marker { display: none; }
 .issuefilter .filters[open] > summary { border-color: var(--accent); }
 .fcount { padding: 0 6px; border-radius: var(--pill); background: var(--accent-soft); font-size: var(--text-micro); }
@@ -1288,7 +1308,7 @@ main {
 .tcomment .markdown { padding: 10px 14px; font-size: var(--text-body); }
 .tcomment:target article { border-color: var(--accent); }
 .commentform, .issueform { max-width: 48rem; }
-.commentform textarea, .issueform textarea { width: 100%; font: var(--text-body)/1.55 var(--sans); }
+.commentform textarea, .issueform textarea { width: 100%; font: var(--text-body)/var(--leading) var(--sans); }
 .idelete { margin: 0; font-size: var(--text-ui); }
 /* Kept in the side panel's foot, away from the Comment button. */
 .issueside .idelete { margin-top: 16px; }
@@ -1305,7 +1325,7 @@ main {
 /* A form for adding sits behind a button-like summary until it's wanted. */
 .addnew { max-width: 40rem; margin: 4px 0 24px; }
 .addnew > summary { list-style: none; cursor: pointer; width: max-content; }
-.addnew > summary.button { display: inline-block; font-size: var(--text-ui); font-weight: var(--weight-strong); padding: 7px 14px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.addnew > summary.button { display: inline-block; font-size: var(--text-ui); font-weight: var(--weight-strong); padding: var(--control-pad) 14px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
 @media (hover: hover) { .addnew > summary.button:hover { border-color: var(--accent); } }
 .addnew[open] > summary.button { border-color: var(--accent); }
 /* With the script, a filter applies as it changes, so its button can go. */
@@ -1315,7 +1335,7 @@ main {
 .addnew[open] > summary { margin-bottom: 14px; }
 .addnew .note { margin: 0 0 10px; }
 .colorfield { flex: 0 0 auto !important; }
-.colorfield input[type="color"] { width: 3.5rem; height: 2.375rem; padding: 2px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); }
+.colorfield input[type="color"] { width: 3.5rem; height: var(--control-height); padding: 2px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); }
 .moreprops { margin: 4px 0 16px; }
 .moreprops > summary { cursor: pointer; color: var(--accent); width: max-content; font-size: var(--text-ui); margin-bottom: 10px; }
 .projmain { flex: 1 1 16rem; min-width: 0; }
@@ -1498,7 +1518,8 @@ dd > code + .copybtn > .ic { --ic: var(--ic-s); width: var(--ic); height: var(--
 /* The home page: each repository leads with what kind it is, branch names
    carry the branch mark, and New repository its plus. */
 .repos li { position: relative; padding-left: 28px; }
-.repos li > .ic:first-child { position: absolute; left: 0; top: 19px; --ic: var(--ic-l); width: var(--ic); height: var(--ic); color: var(--muted); }
+/* Centred on the name's line, wherever the theme's spacing and leading put it. */
+.repos li > .ic:first-child { position: absolute; left: 0; top: calc(var(--space) * 1.75 + var(--text-lead) * var(--leading) / 2 - var(--ic-l) / 2 + 0.6px); --ic: var(--ic-l); width: var(--ic); height: var(--ic); color: var(--muted); }
 .branch .ic { --ic: var(--ic-s); width: var(--ic); height: var(--ic); margin-right: 3px; vertical-align: -1px; }
 a.button > .ic-plus { --ic: var(--ic-m); width: var(--ic); height: var(--ic); margin: 0 6px 0 -2px; vertical-align: -2px; }
 
