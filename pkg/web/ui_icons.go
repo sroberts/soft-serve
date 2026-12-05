@@ -41,6 +41,10 @@ var icons = map[string]string{
 	"project": `<path d="M3.75 14.25V2.25"/><path d="M3.75 2.75h8.5l-2 3 2 3h-8.5"/>`,
 	"cycle":   `<path d="M8 2.75a5.25 5.25 0 1 1-5.25 5.25"/><path d="M6 .75 8 2.75 6 4.75"/><circle cx="8" cy="8" r="1.25" fill="currentColor" stroke="none"/>`,
 	// The repository tabs and the issue views.
+	"pull":     `<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6"/><path d="M12 11V6.5a2 2 0 0 0-2-2H7.5"/><path d="M9.25 2.75 7.5 4.5l1.75 1.75"/>`,
+	"draft":    `<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6"/><path d="M12 4v.5M12 7.25v.5M12 10.25v.5"/>`,
+	"merge":    `<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="8.5" r="1.5"/><path d="M4.5 5v6"/><path d="M4.5 5c0 2.5 2.25 3.5 5.5 3.5"/>`,
+	"close":    `<circle cx="8" cy="8" r="6.25"/><path d="M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5"/>`,
 	"issue":    `<rect x="2.25" y="2.75" width="11.5" height="10.5" rx="2"/><path d="M5.25 6.5h5.5M5.25 9.5h3.5"/>`,
 	"compare":  `<path d="M5 2.5v8.75M2.75 9 5 11.25 7.25 9"/><path d="M11 13.5V4.75M8.75 7 11 4.75 13.25 7"/>`,
 	"search":   `<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 13.75 13.75"/>`,

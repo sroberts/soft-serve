@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,7 +108,7 @@ func TestMCPWritesOffByDefault(t *testing.T) {
 		if !tools["list_issues"] {
 			t.Errorf("%s: no read tools: %v", who, tools)
 		}
-		for _, name := range issueWriteToolNames {
+		for _, name := range slices.Concat(issueWriteToolNames, pullWriteToolNames) {
 			if tools[name] {
 				t.Errorf("%s gets %s with the default config", who, name)
 			}
@@ -119,12 +120,12 @@ func TestMCPWritesOffByDefault(t *testing.T) {
 	}
 
 	config.FromContext(f.ctx).HTTP.MCPWrites = true
-	if tools := f.mcpTools(t, owner); !tools["create_issue"] || !tools["delete_issue"] {
+	if tools := f.mcpTools(t, owner); !tools["create_issue"] || !tools["delete_issue"] || !tools["merge_pull_request"] {
 		t.Errorf("writes on, owner gets %v", tools)
 	}
 	ro := map[string]string{"Authorization": f.token(t, "owner", false)}
 	tools := f.mcpTools(t, ro)
-	for _, name := range issueWriteToolNames {
+	for _, name := range slices.Concat(issueWriteToolNames, pullWriteToolNames) {
 		if tools[name] {
 			t.Errorf("a read-only token gets %s", name)
 		}

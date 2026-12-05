@@ -84,6 +84,15 @@ var notices = map[string]string{
 	"cycle-saved":     "Cycle saved.",
 	"cycle-deleted":   "Cycle deleted.",
 
+	"pull-opened":     "Pull request opened.",
+	"pull-saved":      "Pull request saved.",
+	"pull-merged":     "Pull request merged.",
+	"pull-closed":     "Pull request closed.",
+	"pull-open":       "Pull request open for review.",
+	"pull-draft":      "Pull request made a draft.",
+	"review-added":    "Review added.",
+	"pull-rule-saved": "Merge rule saved.",
+
 	"key-added":        "SSH key added.",
 	"key-removed":      "SSH key removed.",
 	"token-deleted":    "Access token deleted.",
@@ -111,7 +120,7 @@ func isFormAction(action string) bool {
 	case "settings", "rename", "sync", "delete", "refs/delete", "access/add", "access/remove", "webhooks":
 		return true
 	}
-	return strings.HasPrefix(action, "webhooks/") || strings.HasPrefix(action, "issues/")
+	return strings.HasPrefix(action, "webhooks/") || strings.HasPrefix(action, "issues/") || strings.HasPrefix(action, "pulls/")
 }
 
 // canWrite reports whether an access level lets its holder change a
@@ -940,6 +949,7 @@ var eventLabels = map[string]string{
 	"push":                         "Commits are pushed",
 	"repository":                   "The repository is renamed or deleted",
 	"repository_visibility_change": "The repository is made public or private",
+	"pull_request":                 "A pull request is opened, updated, reviewed, merged or closed",
 }
 
 func eventLabel(event string) string {

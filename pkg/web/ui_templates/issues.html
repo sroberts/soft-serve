@@ -147,6 +147,20 @@
     </section>
     {{end}}
 
+    {{with $i.PullRequests}}
+    <section class="icommits ipulls" aria-labelledby="pulls">
+      <h2 id="pulls">Pull requests</h2>
+      <ul>
+        {{range .}}<li>
+          {{pullStatusIcon .Status}}<a class="crumbid" href="{{pullURL $repo .Number}}">{{.ID}}</a>
+          <a class="csum" href="{{pullURL $repo .Number}}">{{.Title}}</a>
+          <span class="muted">{{pullStatusLabel .Status}}</span>
+          {{if .Closes}}<span class="badge ok" title="Merging it into the default branch completes this issue">fixes</span>{{end}}
+        </li>{{end}}
+      </ul>
+    </section>
+    {{end}}
+
     {{with $i.Commits}}
     <section class="icommits" aria-labelledby="commits">
       <h2 id="commits">Commits</h2>

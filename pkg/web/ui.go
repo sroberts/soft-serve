@@ -27,6 +27,7 @@ import (
 	"github.com/charmbracelet/soft-serve/pkg/issue"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
+	"github.com/charmbracelet/soft-serve/pkg/pull"
 	"github.com/charmbracelet/soft-serve/pkg/utils"
 	"github.com/dustin/go-humanize"
 )
@@ -152,6 +153,22 @@ var uiTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 	"issueURL": func(repo string, n int64, rest ...string) string { return issueURL(repo, n, rest...) },
 	"commentURL": func(repo string, n, id int64, op string) string {
 		return issueURL(repo, n, "comments", strconv.FormatInt(id, 10), op)
+	},
+	"pullURL": func(repo string, n int64, rest ...string) string { return pullURL(repo, n, rest...) },
+	"pullCommentURL": func(repo string, n, id int64, op string) string {
+		return pullURL(repo, n, "comments", strconv.FormatInt(id, 10), op)
+	},
+	"pullStatusIcon":  pullStatusIcon,
+	"pullStatusLabel": pull.StatusLabel,
+	"pullEventText":   pullEventText,
+	"pullEventIcon":   pullEventIcon,
+	"methodLabel":     pull.MethodLabel,
+	"reviewLabel":     reviewLabel,
+	"stateForm": func(repo string, n int64, status, label string) stateFormArgs {
+		return stateFormArgs{Repo: repo, Number: n, Status: status, Label: label}
+	},
+	"newPullURL": func(repo, base, head string) string {
+		return repoURL(repo, "pulls/new", "", "") + "?" + url.Values{"base": {base}, "head": {head}}.Encode()
 	},
 }).ParseFS(uiFS, "ui_templates/*.html"))
 
@@ -295,6 +312,9 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, p, err)
 		return
 	}
+	if counts, err := b.service().PullCounts(ctx, info.Name); err == nil {
+		info.OpenPulls = counts["open"]
+	}
 	p.Repo = &info
 	p.Title = info.Name
 	q := r.URL.Query()
@@ -349,6 +369,8 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.deleteRepo(w, r, b, p)
 	case action == "refs/delete":
 		h.deleteRef(w, r, b, p)
+	case action == "pulls" || strings.HasPrefix(action, "pulls/"):
+		h.pulls(w, r, b, p, strings.TrimPrefix(strings.TrimPrefix(action, "pulls"), "/"))
 	case action == "issues" || strings.HasPrefix(action, "issues/"):
 		h.issues(w, r, b, p, strings.TrimPrefix(strings.TrimPrefix(action, "issues"), "/"))
 	case action == "webhooks":

@@ -161,6 +161,9 @@ func serveOps(w http.ResponseWriter, r *http.Request, svc ops.Service, anonymous
 		action == "cycles" || strings.HasPrefix(action, "cycles/"):
 		c.issues(name, action)
 
+	case action == "pulls" || strings.HasPrefix(action, "pulls/") || action == "pull-settings":
+		c.pulls(name, action)
+
 	default:
 		return false
 	}
@@ -307,7 +310,8 @@ func opsStatus(err error, anonymous bool) int {
 		errors.Is(err, proto.ErrUserExist),
 		errors.Is(err, proto.ErrUserOwnsRepos),
 		errors.Is(err, proto.ErrPublicKeyExist),
-		errors.Is(err, proto.ErrPublicKeyInUse):
+		errors.Is(err, proto.ErrPublicKeyInUse),
+		ops.IsConflict(err):
 		return http.StatusConflict
 	case ops.IsInvalid(err),
 		errors.Is(err, proto.ErrInvalidRemote),

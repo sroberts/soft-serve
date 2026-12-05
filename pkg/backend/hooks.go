@@ -54,6 +54,14 @@ func (d *Backend) Update(ctx context.Context, _ io.Writer, _ io.Writer, repo str
 		return
 	}
 
+	d.refUpdated(ctx, user, r, arg)
+}
+
+// refUpdated is what follows a change to one ref, whoever made it: a push
+// (from the update hook, before the ref moves) or the server itself (a
+// merge, after it moves): webhooks, issue links, and pull requests kept in
+// step.
+func (d *Backend) refUpdated(ctx context.Context, user proto.User, r proto.Repository, arg hooks.HookArg) {
 	// TODO: run this async
 	// This would probably need something like an RPC server to communicate with the hook process.
 	if git.IsZeroHash(arg.OldSha) || git.IsZeroHash(arg.NewSha) {
@@ -65,6 +73,7 @@ func (d *Backend) Update(ctx context.Context, _ io.Writer, _ io.Writer, repo str
 		}
 	}
 	d.linkIssues(ctx, user, r, arg)
+	d.syncPulls(ctx, user, r, arg)
 
 	wh, err := webhook.NewPushEvent(ctx, user, r, arg.RefName, arg.OldSha, arg.NewSha)
 	if err != nil {
@@ -130,6 +139,20 @@ func shortSha(s string) string {
 		return s[:12]
 	}
 	return s
+}
+
+// AfterServerUpdate runs the path a push takes after it changes refs, for
+// a change the server made itself, such as a merge: what the update hook
+// does for each ref (webhooks, issue links, pull requests), then what the
+// post-update hook does. Custom hooks in the repository's hooks/*.d
+// directories are not run.
+func (d *Backend) AfterServerUpdate(ctx context.Context, user proto.User, r proto.Repository, args ...hooks.HookArg) {
+	for _, arg := range args {
+		d.refUpdated(ctx, user, r, arg)
+	}
+	if err := populateLastModified(ctx, d, r.Name()); err != nil {
+		d.logger.Error("error populating last-modified", "repo", r.Name(), "err", err)
+	}
 }
 
 // PostUpdate is called by the git post-update hook.

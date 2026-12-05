@@ -1165,6 +1165,295 @@
           "404": {"$ref": "#/components/responses/Error"}
         }
       }
+    },
+    "/v1/repos/{repo}/-/pulls": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}],
+      "get": {
+        "operationId": "listRepoPulls",
+        "summary": "List a repository's pull requests",
+        "description": "Recently updated first. Anyone who can read the repository can.",
+        "parameters": [
+          {"name": "status", "in": "query", "description": "Only these statuses: open, draft, merged, closed, or all. Without it, open and draft requests are listed. Repeat it or separate values with commas.", "schema": {"type": "array", "items": {"type": "string", "enum": ["open", "draft", "merged", "closed", "all"]}}, "style": "form", "explode": true},
+          {"name": "base", "in": "query", "description": "Only requests into this branch", "schema": {"type": "string"}},
+          {"name": "head", "in": "query", "description": "Only requests from this branch", "schema": {"type": "string"}},
+          {"name": "author", "in": "query", "description": "Only requests opened by this username, or me", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Matches the title, the description, the head branch or the identifier", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "description", "in": "query", "description": "Include each request's description", "schema": {"type": "boolean"}}
+        ],
+        "responses": {
+          "200": {"description": "A page of pull requests", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullList"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "post": {
+        "operationId": "openPull",
+        "summary": "Open a pull request",
+        "description": "To merge one branch into another, in the same repository. It's numbered with the repository's issues. Needs read-write access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullCreate"}}}},
+        "responses": {
+          "201": {"description": "The new pull request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pull"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/repos/{repo}/-/pulls/{number}": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}, {"$ref": "#/components/parameters/PullNumber"}],
+      "get": {
+        "operationId": "getPull",
+        "summary": "Get a pull request in full",
+        "description": "Whether it can merge and what blocks it, its comments (line comments with their path, line and whether they're outdated), reviews, activity and the issues it mentions. diff_base and diff_head are what to pass to compare for its changes. Anyone who can read the repository can.",
+        "responses": {
+          "200": {"description": "The pull request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullDetail"}}}},
+          "401": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "patch": {
+        "operationId": "updatePull",
+        "summary": "Change a pull request",
+        "description": "Only the fields sent change, and each change is logged. status moves it between open and draft, closes it, or reopens it. Needs read-write access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullUpdate"}}}},
+        "responses": {
+          "200": {"description": "The pull request as it is now", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pull"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/repos/{repo}/-/pulls/{number}/comments": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}, {"$ref": "#/components/parameters/PullNumber"}],
+      "post": {
+        "operationId": "commentOnPull",
+        "summary": "Comment on a pull request",
+        "description": "With path and line, on that line of the file as the head branch has it now. Needs read access and a signed-in caller.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullCommentInput"}}}},
+        "responses": {
+          "201": {"description": "The comment", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullComment"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/repos/{repo}/-/pulls/{number}/comments/{comment}": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}, {"$ref": "#/components/parameters/PullNumber"}, {"$ref": "#/components/parameters/CommentID"}],
+      "patch": {
+        "operationId": "updatePullComment",
+        "summary": "Change a comment",
+        "description": "Only its author or a repository admin can.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"body": {"type": "string"}}, "required": ["body"]}}}},
+        "responses": {
+          "200": {"description": "The comment", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullComment"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "delete": {
+        "operationId": "deletePullComment",
+        "summary": "Delete a comment",
+        "description": "Only its author or a repository admin can.",
+        "responses": {
+          "204": {"description": "Deleted"},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/repos/{repo}/-/pulls/{number}/reviews": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}, {"$ref": "#/components/parameters/PullNumber"}],
+      "post": {
+        "operationId": "reviewPull",
+        "summary": "Review a pull request",
+        "description": "Approve it, ask for changes, or comment as a review. Nobody can approve or ask for changes on their own request. Needs read-write access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullReviewInput"}}}},
+        "responses": {
+          "201": {"description": "The review", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullReview"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/repos/{repo}/-/pulls/{number}/merge": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}, {"$ref": "#/components/parameters/PullNumber"}],
+      "post": {
+        "operationId": "mergePull",
+        "summary": "Merge a pull request",
+        "description": "On the server, with a merge commit, a squash or a fast-forward, then the same path a push takes (webhooks, issue links). Refused with 409 when the branches conflict, the head moved past expect_head, or the base moved while merging; with 400 when the approval rule isn't met. Needs admin access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullMerge"}}}},
+        "responses": {
+          "200": {"description": "The merged pull request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pull"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"},
+          "409": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/repos/{repo}/-/pull-settings": {
+      "parameters": [{"$ref": "#/components/parameters/Repo"}],
+      "get": {
+        "operationId": "getPullSettings",
+        "summary": "A repository's merge rule",
+        "responses": {
+          "200": {"description": "The rule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullSettings"}}}},
+          "401": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "patch": {
+        "operationId": "updatePullSettings",
+        "summary": "Change a repository's merge rule",
+        "description": "Needs admin access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullSettings"}}}},
+        "responses": {
+          "200": {"description": "The rule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullSettings"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/pulls": {
+      "get": {
+        "operationId": "listPulls",
+        "summary": "List pull requests in every repository the caller can read",
+        "parameters": [
+          {"name": "status", "in": "query", "description": "Only these statuses: open, draft, merged, closed, or all. Without it, open and draft requests are listed. Repeat it or separate values with commas.", "schema": {"type": "array", "items": {"type": "string", "enum": ["open", "draft", "merged", "closed", "all"]}}, "style": "form", "explode": true},
+          {"name": "base", "in": "query", "description": "Only requests into this branch", "schema": {"type": "string"}},
+          {"name": "head", "in": "query", "description": "Only requests from this branch", "schema": {"type": "string"}},
+          {"name": "author", "in": "query", "description": "Only requests opened by this username, or me", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Matches the title, the description, the head branch or the identifier", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "description", "in": "query", "description": "Include each request's description", "schema": {"type": "boolean"}}
+        ],
+        "responses": {
+          "200": {"description": "A page of pull requests", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullList"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/pulls/{id}": {
+      "parameters": [{"$ref": "#/components/parameters/PullID"}],
+      "get": {
+        "operationId": "getPullByID",
+        "summary": "Get a pull request in full",
+        "description": "Whether it can merge and what blocks it, its comments (line comments with their path, line and whether they're outdated), reviews, activity and the issues it mentions. diff_base and diff_head are what to pass to compare for its changes. Anyone who can read the repository can.",
+        "responses": {
+          "200": {"description": "The pull request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullDetail"}}}},
+          "401": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "patch": {
+        "operationId": "updatePullByID",
+        "summary": "Change a pull request",
+        "description": "Only the fields sent change, and each change is logged. status moves it between open and draft, closes it, or reopens it. Needs read-write access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullUpdate"}}}},
+        "responses": {
+          "200": {"description": "The pull request as it is now", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pull"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/pulls/{id}/comments": {
+      "parameters": [{"$ref": "#/components/parameters/PullID"}],
+      "post": {
+        "operationId": "commentOnPullByID",
+        "summary": "Comment on a pull request",
+        "description": "With path and line, on that line of the file as the head branch has it now. Needs read access and a signed-in caller.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullCommentInput"}}}},
+        "responses": {
+          "201": {"description": "The comment", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullComment"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/pulls/{id}/comments/{comment}": {
+      "parameters": [{"$ref": "#/components/parameters/PullID"}, {"$ref": "#/components/parameters/CommentID"}],
+      "patch": {
+        "operationId": "updatePullCommentByID",
+        "summary": "Change a comment",
+        "description": "Only its author or a repository admin can.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"body": {"type": "string"}}, "required": ["body"]}}}},
+        "responses": {
+          "200": {"description": "The comment", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullComment"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "delete": {
+        "operationId": "deletePullCommentByID",
+        "summary": "Delete a comment",
+        "description": "Only its author or a repository admin can.",
+        "responses": {
+          "204": {"description": "Deleted"},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/pulls/{id}/reviews": {
+      "parameters": [{"$ref": "#/components/parameters/PullID"}],
+      "post": {
+        "operationId": "reviewPullByID",
+        "summary": "Review a pull request",
+        "description": "Approve it, ask for changes, or comment as a review. Nobody can approve or ask for changes on their own request. Needs read-write access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullReviewInput"}}}},
+        "responses": {
+          "201": {"description": "The review", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullReview"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/v1/pulls/{id}/merge": {
+      "parameters": [{"$ref": "#/components/parameters/PullID"}],
+      "post": {
+        "operationId": "mergePullByID",
+        "summary": "Merge a pull request",
+        "description": "On the server, with a merge commit, a squash or a fast-forward, then the same path a push takes (webhooks, issue links). Refused with 409 when the branches conflict, the head moved past expect_head, or the base moved while merging; with 400 when the approval rule isn't met. Needs admin access.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PullMerge"}}}},
+        "responses": {
+          "200": {"description": "The merged pull request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pull"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"},
+          "409": {"$ref": "#/components/responses/Error"}
+        }
+      }
     }
   },
   "components": {
@@ -1177,7 +1466,9 @@
       "IssueNumber": {"name": "number", "in": "path", "required": true, "description": "The issue's number in the repository", "schema": {"type": "integer", "minimum": 1}},
       "IssueID": {"name": "id", "in": "path", "required": true, "description": "The issue's identifier, such as ICE-12; any case", "schema": {"type": "string"}},
       "CommentID": {"name": "comment", "in": "path", "required": true, "schema": {"type": "integer"}},
-      "LabelName": {"name": "label", "in": "path", "required": true, "description": "The label's name, URL-escaped; any case", "schema": {"type": "string"}}
+      "LabelName": {"name": "label", "in": "path", "required": true, "description": "The label's name, URL-escaped; any case", "schema": {"type": "string"}},
+      "PullNumber": {"name": "number", "in": "path", "required": true, "description": "The pull request's number in the repository", "schema": {"type": "integer", "minimum": 1}},
+      "PullID": {"name": "id", "in": "path", "required": true, "description": "The pull request's identifier, such as ICE-13; any case", "schema": {"type": "string"}}
     },
     "responses": {
       "Error": {"description": "An error", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}}}}
@@ -1781,6 +2072,162 @@
           "start_date": {"type": "string", "format": "date"},
           "end_date": {"type": "string", "format": "date"}
         }
+      },
+      "Pull": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string", "description": "Identifier, such as ICE-13"},
+          "repo": {"type": "string"},
+          "number": {"type": "integer"},
+          "title": {"type": "string"},
+          "status": {"type": "string", "enum": ["open", "draft", "merged", "closed"]},
+          "base": {"type": "string", "description": "The branch it merges into"},
+          "head": {"type": "string", "description": "The branch it merges"},
+          "head_sha": {"type": "string"},
+          "author": {"type": "string"},
+          "description": {"type": "string"},
+          "comment_count": {"type": "integer"},
+          "approvals": {"type": "integer", "description": "Reviewers whose latest verdict is an approval, among those who can write"},
+          "changes_requested": {"type": "integer"},
+          "merge_sha": {"type": "string"},
+          "merge_method": {"type": "string", "enum": ["merge", "squash", "fast_forward", "push"]},
+          "merged_by": {"type": "string"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "merged_at": {"type": "string", "format": "date-time"},
+          "closed_at": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "repo", "number", "title", "status", "base", "head", "comment_count", "approvals", "changes_requested", "created_at", "updated_at"]
+      },
+      "PullDetail": {
+        "allOf": [
+          {"$ref": "#/components/schemas/Pull"},
+          {
+            "type": "object",
+            "properties": {
+              "diff_base": {"type": "string", "description": "Pass to compare as base for the request's changes"},
+              "diff_head": {"type": "string", "description": "Pass to compare as head"},
+              "head_missing": {"type": "boolean"},
+              "mergeability": {"$ref": "#/components/schemas/PullMergeability"},
+              "required_approvals": {"type": "integer"},
+              "comments": {"type": "array", "items": {"$ref": "#/components/schemas/PullComment"}},
+              "reviews": {"type": "array", "items": {"$ref": "#/components/schemas/PullReview"}},
+              "activity": {"type": "array", "items": {"$ref": "#/components/schemas/IssueEvent"}},
+              "issues": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "number": {"type": "integer"}, "title": {"type": "string"}, "status": {"type": "string"}, "closes": {"type": "boolean"}}}}
+            },
+            "required": ["diff_base", "diff_head", "required_approvals", "comments", "reviews", "activity", "issues"]
+          }
+        ]
+      },
+      "PullMergeability": {
+        "type": "object",
+        "description": "Only for open and draft requests.",
+        "properties": {
+          "state": {"type": "string", "enum": ["clean", "conflicts", "up_to_date", "missing_branch", "unknown"]},
+          "fast_forward": {"type": "boolean"},
+          "conflicts": {"type": "array", "items": {"type": "string"}},
+          "base_sha": {"type": "string"},
+          "head_sha": {"type": "string"},
+          "methods": {"type": "array", "items": {"type": "string", "enum": ["merge", "squash", "fast_forward"]}},
+          "can_merge": {"type": "boolean", "description": "Whether the caller can merge it now"},
+          "blockers": {"type": "array", "items": {"type": "string"}, "description": "Why not, when they can't"}
+        },
+        "required": ["state", "fast_forward", "methods", "can_merge"]
+      },
+      "PullComment": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "author": {"type": "string"},
+          "body": {"type": "string"},
+          "path": {"type": "string", "description": "For a line comment, the file"},
+          "line": {"type": "integer", "description": "For a line comment, the line in the file at commit_sha"},
+          "commit_sha": {"type": "string"},
+          "line_text": {"type": "string", "description": "The line as it read then"},
+          "outdated": {"type": "boolean", "description": "A later push changed the line"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "edited": {"type": "boolean"}
+        },
+        "required": ["id", "body", "created_at", "updated_at", "edited"]
+      },
+      "PullReview": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "reviewer": {"type": "string"},
+          "state": {"type": "string", "enum": ["approved", "changes_requested", "commented"]},
+          "body": {"type": "string"},
+          "commit_sha": {"type": "string"},
+          "created_at": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "state", "commit_sha", "created_at"]
+      },
+      "PullList": {
+        "type": "object",
+        "properties": {
+          "pull_requests": {"type": "array", "items": {"$ref": "#/components/schemas/Pull"}},
+          "total": {"type": "integer"}
+        },
+        "required": ["pull_requests", "total"]
+      },
+      "PullCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "head": {"type": "string", "description": "The branch to merge"},
+          "base": {"type": "string", "description": "The branch to merge it into; the default branch when omitted"},
+          "title": {"type": "string", "maxLength": 256, "description": "The head's commit summary when it has one commit, or the branch's name, when omitted"},
+          "description": {"type": "string", "description": "Markdown. Fixes ICE-12 completes that issue when it merges into the default branch."},
+          "draft": {"type": "boolean"}
+        },
+        "required": ["head"]
+      },
+      "PullUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {"type": "string", "maxLength": 256},
+          "description": {"type": "string"},
+          "base": {"type": "string"},
+          "status": {"type": "string", "enum": ["open", "draft", "closed"]}
+        }
+      },
+      "PullCommentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "body": {"type": "string"},
+          "path": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1}
+        },
+        "required": ["body"]
+      },
+      "PullReviewInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {"type": "string", "enum": ["approved", "changes_requested", "commented"]},
+          "body": {"type": "string"}
+        },
+        "required": ["state"]
+      },
+      "PullMerge": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "method": {"type": "string", "enum": ["merge", "squash", "fast_forward"], "default": "merge"},
+          "delete_branch": {"type": "boolean"},
+          "message": {"type": "string", "description": "The commit message for a merge commit or squash"},
+          "expect_head": {"type": "string", "description": "The head commit that was reviewed; refused with 409 if the branch has moved on"}
+        }
+      },
+      "PullSettings": {
+        "type": "object",
+        "properties": {
+          "required_approvals": {"type": "integer", "minimum": 0, "maximum": 10}
+        },
+        "required": ["required_approvals"]
       }
     }
   }

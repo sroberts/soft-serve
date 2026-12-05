@@ -1673,3 +1673,97 @@ dd:has(> code + .copybtn) > code { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .site:has(.crumb) .brand .name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+
+/* Pull requests. They borrow the issue views' list, page and timeline;
+   what's theirs is a status mark, branch names, the merge box and the
+   comments that sit on lines of the diff. */
+.tabcount { display: inline-block; min-width: 1.5em; margin-left: 4px; padding: 0 6px; border-radius: var(--pill); background: var(--line); color: var(--text); font-size: var(--text-micro); font-weight: 400; line-height: 1.6; text-align: center; font-variant-numeric: tabular-nums; }
+.subnav .count, .viewnav .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.prstat { display: inline-flex; color: var(--muted); }
+.prstat .ic { --ic: var(--ic-l); width: var(--ic); height: var(--ic); }
+.prs-open { color: var(--st-review); }
+.prs-merged { color: var(--accent); }
+.prs-closed { color: var(--danger); }
+.prow .istat { flex: none; display: inline-flex; }
+.pref { font-family: var(--mono); font-size: var(--text-meta); overflow-wrap: anywhere; }
+.pref.gone { text-decoration: line-through; color: var(--muted); }
+.pbranches { display: inline-flex; align-items: baseline; gap: 4px; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; }
+.pbranches .pref { color: var(--muted); }
+.papproved, .pchanges { display: inline-flex; align-items: center; gap: 3px; }
+.papproved { color: var(--st-review); }
+.pchanges { color: var(--danger); }
+:is(.papproved, .pchanges, .icount) > .ic { --ic: var(--ic-m); width: var(--ic); height: var(--ic); }
+.pullline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -8px 0 16px; color: var(--muted); font-size: var(--text-ui); }
+.pullline .who { color: var(--text); font-weight: var(--weight-strong); }
+.pstate { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border: 1px solid currentColor; border-radius: var(--pill); font-weight: var(--weight-strong); }
+.pstate .prstat { color: inherit; }
+.pstate.prs-draft { color: var(--muted); }
+.iprops .prstat { vertical-align: -3px; }
+.pverdict { display: inline-flex; align-items: center; gap: 4px; }
+.pverdict .ic { --ic: var(--ic-m); width: var(--ic); height: var(--ic); }
+.pverdict.v-approved .ic { color: var(--st-review); }
+.pverdict.v-changes_requested .ic { color: var(--danger); }
+.pissues a { display: inline-flex; align-items: center; gap: 4px; }
+.pstateforms { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.pstateforms form { margin: 0; }
+.pstateforms button[type="submit"] { width: 100%; }
+.pstateforms button.quiet { color: var(--muted); }
+.mergebox { margin: 0 0 28px; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: var(--radius); background: var(--surface); font-size: var(--text-ui); }
+.mergebox.ready, .mergebox.ms-clean { border-left-color: var(--st-review); }
+.mergebox.ms-conflicts, .mergebox.ms-missing_branch { border-left-color: var(--danger); }
+.mergebox h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-lead); }
+.mergebox h2 .ic { --ic: var(--ic-l); width: var(--ic); height: var(--ic); color: var(--muted); }
+.mergebox.ready h2 .ic, .mergebox.ms-clean h2 .ic { color: var(--st-review); }
+.mergebox.ms-conflicts h2 .ic, .mergebox.ms-missing_branch h2 .ic { color: var(--danger); }
+.mergebox .note { margin: 8px 0 0; }
+.blockers { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+.blockers li { margin: 2px 0; }
+.mergebox .formerror { margin: 10px 0 0; }
+.mergeform { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; margin: 12px 0 0; }
+.mergeform .field { flex: 0 1 14rem; margin: 0; }
+.mergeform .check { flex: 1 1 12rem; margin: 0 0 8px; }
+.mergeform .actions { margin: 0; }
+.treview article { border-color: var(--line); }
+.treview.v-approved > .ic:first-child { color: var(--st-review); }
+.treview.v-changes_requested > .ic:first-child { color: var(--danger); }
+.treview header { border-bottom: 0; }
+.treview:has(.markdown) header { border-bottom: 1px solid var(--line); }
+.treview .vstate { color: var(--text); }
+.treview.v-approved .vstate { color: var(--st-review); }
+.treview.v-changes_requested .vstate { color: var(--danger); }
+.pcpath { font-family: var(--mono); font-size: var(--text-meta); color: var(--text); overflow-wrap: anywhere; }
+.pquote { margin: 0; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--bg); font: var(--text-meta)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pquote .ln { display: inline-block; min-width: 2.5em; margin-right: 8px; color: var(--muted); text-align: right; user-select: none; }
+.previewbox { max-width: 48rem; margin: 16px 0 0; }
+.previewbox > summary { cursor: pointer; width: max-content; max-width: 100%; color: var(--accent); font-size: var(--text-ui); margin-bottom: 10px; }
+.vchoice { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 10px; padding: 0; border: 0; }
+.vchoice .check { margin: 0; }
+.compareopen { margin: -4px 0 16px; }
+.ipulls li .prstat { align-self: center; }
+.ipulls li .csum { color: var(--text); }
+/* Comments on lines: a line number of the head is a link that opens a
+   form beneath it, and the comments on a line sit under it. */
+.pdiff a.lnc { color: inherit; display: block; }
+@media (hover: hover) { .pdiff a.lnc:hover { color: var(--accent); text-decoration: none; background: var(--accent-soft); } }
+.pdiff tr:target td { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent); }
+.pdiff tr.lthread td { padding: 0; background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.lthreadin { position: sticky; left: 0; display: grid; gap: 10px; box-sizing: border-box; width: min(100%, 48rem); max-width: calc(100vw - 32px); padding: 10px 14px; font-family: var(--sans); white-space: normal; }
+.lcomment { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.lcomment header { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-ui); }
+.lcomment header .grow { flex: 1; }
+.lcomment .who { font-weight: var(--weight-strong); color: var(--text); }
+.pcommits h2 .count { color: var(--muted); font-weight: 400; }
+.lcomment .markdown { padding: 8px 12px; font-size: var(--text-body); }
+.lcomment:target { border-color: var(--accent); }
+.lineform { margin: 0; }
+.lineform textarea { width: 100%; font: var(--text-body)/1.55 var(--sans); }
+.lineform .actions { margin-top: 8px; }
+.lreply { margin: 0; font-size: var(--text-ui); }
+@media (pointer: coarse) {
+  .pdiff a.lnc { min-width: 32px; padding: 0 4px; }
+}
+@media (max-width: 600px) {
+  .pbranches { max-width: 100%; }
+  .pullline { margin-top: -10px; }
+  .mergeform .field, .mergeform .check { flex-basis: 100%; }
+}

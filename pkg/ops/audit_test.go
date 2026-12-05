@@ -92,7 +92,21 @@ func TestReadOnlyTokenChangesNothing(t *testing.T) {
 				_, err := svc.CreateIssueProject(ctx, "secret", IssueProjectInput{Name: "p"})
 				return err
 			},
-			"CreateIssueCycle": func() error { _, err := svc.CreateIssueCycle(ctx, "secret", IssueCycleInput{}); return err },
+			"CreateIssueCycle":  func() error { _, err := svc.CreateIssueCycle(ctx, "secret", IssueCycleInput{}); return err },
+			"OpenPull":          func() error { _, err := svc.OpenPull(ctx, "secret", PullCreate{Head: "x"}); return err },
+			"UpdatePull":        func() error { _, err := svc.UpdatePull(ctx, "secret", 1, PullUpdate{Title: &desc}); return err },
+			"AddPullComment":    func() error { _, err := svc.AddPullComment(ctx, "secret", 1, PullCommentInput{Body: "x"}); return err },
+			"UpdatePullComment": func() error { _, err := svc.UpdatePullComment(ctx, "secret", 1, 1, "x"); return err },
+			"DeletePullComment": func() error { return svc.DeletePullComment(ctx, "secret", 1, 1) },
+			"ReviewPull": func() error {
+				_, err := svc.ReviewPull(ctx, "secret", 1, PullReviewInput{State: "approve"})
+				return err
+			},
+			"MergePull": func() error { _, err := svc.MergePull(ctx, "secret", 1, PullMerge{}); return err },
+			"SetPullSettings": func() error {
+				_, err := svc.SetPullSettings(ctx, "secret", PullSettings{RequiredApprovals: 1})
+				return err
+			},
 		}
 		for name, call := range calls {
 			if err := call(); !errors.Is(err, proto.ErrReadOnlyToken) {

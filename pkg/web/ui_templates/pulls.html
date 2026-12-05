@@ -1,0 +1,366 @@
+{{define "pulls"}}{{template "head" .}}
+{{template "repohead" .}}
+{{with .Data}}{{$d := .}}
+<section class="issues pulls">
+  <div class="issuebar">
+    <h1 class="visually-hidden">{{$.Repo.Name}}: pull requests</h1>
+    <nav class="subnav scopes" aria-label="Which pull requests">{{range .Scopes}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}{{with index $d.Counts .Name}} <span class="count">{{.}}</span>{{end}}</a>{{end}}</nav>
+    <span class="grow"></span>
+    {{if .CanWrite}}<a class="button" href="{{repoURL $.Repo.Name "pulls/new" "" ""}}">{{icon "plus"}}New pull request</a>{{end}}
+  </div>
+  <form class="issuefilter" method="get">
+    <label class="scopepick"><span class="visually-hidden">Which pull requests</span>
+      <select name="scope">{{range .Scopes}}<option value="{{.Name}}"{{if .Current}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    <input type="search" name="q" value="{{.Query}}" aria-label="Search pull requests" placeholder="Search titles, descriptions and branches{{with .Key}}, or {{.}}-1{{end}}" autocomplete="off" enterkeyhint="search">
+    <button type="submit" class="secondary">Show</button>
+    {{if .Filtered}}<a class="clear" href="{{.ClearURL}}">Clear search</a>{{end}}
+  </form>
+
+  {{if .Pulls}}
+  <ul class="ilist">
+    {{range .Pulls}}
+    <li class="irow prow">
+      <span class="istat" title="{{pullStatusLabel .Status}}">{{pullStatusIcon .Status}}</span>
+      <span class="iid">{{.ID}}</span>
+      <a class="ititle" href="{{pullURL .Repo .Number}}"><span class="visually-hidden">{{.ID}}, {{pullStatusLabel .Status}}: </span>{{.Title}}</a>
+      <span class="imeta">
+        {{if eq .Status "draft"}}<span class="ilabel">Draft</span>{{end}}
+        <span class="pbranches" title="Merges {{.Head}} into {{.Base}}"><span class="pref">{{.Head}}</span><span aria-hidden="true"> → </span><span class="visually-hidden"> into </span><span class="pref">{{.Base}}</span></span>
+        {{if .Approvals}}<span class="papproved" title="{{.Approvals}} approval{{if ne .Approvals 1}}s{{end}}">{{icon "check"}}{{.Approvals}}<span class="visually-hidden"> approval{{if ne .Approvals 1}}s{{end}}</span></span>{{end}}
+        {{if .ChangesRequested}}<span class="pchanges" title="Changes requested">{{icon "alert"}}<span class="visually-hidden">Changes requested</span></span>{{end}}
+        {{if .CommentCount}}<span class="icount" title="{{.CommentCount}} comments">{{icon "comment"}}{{.CommentCount}}<span class="visually-hidden"> comments</span></span>{{end}}
+        <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}" title="Updated {{.UpdatedAt.Format "2 Jan 2006 15:04 MST"}}">{{ago .UpdatedAt}}</time>
+      </span>
+    </li>
+    {{end}}
+  </ul>
+  <p class="ipager">
+    <span>{{if lt (len .Pulls) .Total}}{{len .Pulls}} of {{.Total}}{{else}}{{.Total}} pull request{{if ne .Total 1}}s{{end}}{{end}}</span>
+    {{with .PrevURL}}<a href="{{.}}">Previous</a>{{end}}
+    {{with .NextURL}}<a href="{{.}}">Next</a>{{end}}
+  </p>
+  {{else}}
+  <div class="empty iempty">
+    {{if .Filtered}}<p>No pull requests match. <a href="{{.ClearURL}}">Clear the search</a>.</p>
+    {{else if eq .Scope "open"}}<p>No open pull requests.</p>
+      {{if .CanWrite}}<p class="note">Push a branch, then <a href="{{repoURL $.Repo.Name "pulls/new" "" ""}}">open one</a> to propose merging it, or start from <a href="{{repoURL $.Repo.Name "compare" "" ""}}">Compare</a>.</p>{{end}}
+    {{else}}<p>Nothing here.</p>{{end}}
+  </div>
+  {{end}}
+  {{if .IsAdmin}}<p class="ifoot"><a href="{{repoURL $.Repo.Name "pulls/settings" "" ""}}">Merge rule</a></p>{{end}}
+</section>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "pullnew"}}{{template "head" .}}
+{{template "repohead" .}}
+{{with .Data}}
+<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $.Repo.Name "pulls" "" ""}}">Pull requests</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">New pull request</span></nav>
+<h1 class="visually-hidden">New pull request in {{$.Repo.Name}}</h1>
+<form class="compareform" method="get" action="{{repoURL $.Repo.Name "pulls/new" "" ""}}">
+  <label>Base <select name="base">{{range .Branches}}<option value="{{.}}"{{if eq . $.Data.Base}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <span class="dots" aria-hidden="true">←</span>
+  <label>Head <select name="head"><option value=""{{if not .Head}} selected{{end}}>Pick a branch</option>{{range .Branches}}<option value="{{.}}"{{if eq . $.Data.Head}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button type="submit" class="secondary">Compare</button>
+</form>
+{{template "formerror" .Err}}
+{{if not .Head}}
+<p class="note">Pick the branch to merge (head) and the branch to merge it into (base).</p>
+{{else}}
+{{with .CompareErr}}{{template "formerror" .}}{{end}}
+<form class="manage issueform" method="post" action="{{repoURL $.Repo.Name "pulls/new" "" ""}}">
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="head" value="{{.Head}}">
+  <label class="field">Title
+    <input type="text" name="title" value="{{.Title}}" required maxlength="256" autocomplete="off">
+  </label>
+  <label class="field">Description <span class="hint">optional; Markdown. Say <code>Fixes ICE-12</code> to complete that issue when this merges into the default branch.</span>
+    <textarea name="description" rows="8">{{.Description}}</textarea>
+  </label>
+  <label class="check"><input type="checkbox" name="draft"{{if .Draft}} checked{{end}}> <span>Open as a draft: it can't be merged until it's marked ready</span></label>
+  <div class="actions"><button type="submit">Open pull request</button> <a class="button secondary" href="{{repoURL $.Repo.Name "pulls" "" ""}}">Cancel</a></div>
+</form>
+{{with .Compare}}
+{{if eq .MergeBase .HeadCommit}}<p class="empty"><code>{{.Head}}</code> has nothing that <code>{{.Base}}</code> doesn't.</p>
+{{else}}
+<section class="pcommits" aria-labelledby="newcommits">
+  <h2 id="newcommits" class="summaryline">{{.TotalCommits}} commit{{if ne .TotalCommits 1}}s{{end}} and {{len .Files}} changed file{{if ne (len .Files) 1}}s{{end}} to merge</h2>
+  <ol class="commits">
+    {{range .Commits}}<li>
+      <a class="summary" href="{{repoURL $.Repo.Name (printf "commit/%s" .SHA) "" ""}}">{{.Summary}}</a>
+      <p class="meta"><bdi>{{.Author.Name}}</bdi> · <time datetime="{{.Author.When.Format "2006-01-02T15:04:05Z07:00"}}">{{ago .Author.When}}</time></p>
+      <a class="sha" href="{{repoURL $.Repo.Name (printf "commit/%s" .SHA) "" ""}}">{{.ShortSHA}}</a>
+    </li>{{end}}
+  </ol>
+  <p class="note"><a href="{{compareURL $.Repo.Name .Base .Head}}">See the changes</a></p>
+</section>
+{{end}}
+{{end}}
+{{end}}
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "pullhead"}}{{/* . is the page */}}{{$p := .Data.Pull}}{{$repo := .Repo.Name}}
+<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $repo "pulls" "" ""}}">Pull requests</a><span class="sep" aria-hidden="true">/</span><span class="crumbid" aria-current="page">{{$p.ID}}</span></nav>
+<header class="issuehead">
+  <h1>{{$p.Title}}</h1>
+  {{if .Data.CanWrite}}<a class="button secondary" href="{{pullURL $repo $p.Number "edit"}}">Edit</a>{{end}}
+</header>
+<p class="pullline">
+  <span class="pstate prs-{{$p.Status}}">{{pullStatusIcon $p.Status}}{{pullStatusLabel $p.Status}}</span>
+  {{if eq $p.Status "merged"}}<span><span class="who">{{or $p.MergedBy $p.Author "Someone"}}</span> merged <span class="pref">{{$p.Head}}</span> into <span class="pref">{{$p.Base}}</span>{{with $p.MergedAt}} <time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{agoPtr .}}</time>{{end}}</span>
+  {{else}}<span><span class="who">{{or $p.Author "Someone"}}</span> wants to merge {{with .Data.Compare}}{{.TotalCommits}} commit{{if ne .TotalCommits 1}}s{{end}} from {{end}}<span class="pref">{{$p.Head}}</span> into <span class="pref">{{$p.Base}}</span></span>{{end}}
+</p>
+<nav class="viewnav" aria-label="Pull request">
+  <a href="{{.Data.ConversationURL}}"{{if eq .Data.Tab "conversation"}} aria-current="page"{{end}}>{{icon "comment"}}Conversation</a>
+  <a href="{{.Data.ChangesURL}}"{{if eq .Data.Tab "changes"}} aria-current="page"{{end}}>{{icon "compare"}}Changes{{with .Data.Compare}} <span class="count">{{len .Files}}</span>{{end}}</a>
+</nav>
+{{end}}
+
+{{define "pull"}}{{template "head" .}}
+{{template "repohead" .}}
+{{with .Data}}{{$p := .Pull}}{{$repo := $.Repo.Name}}{{$d := .}}
+{{template "pullhead" $}}
+{{if eq .Tab "changes"}}
+  {{template "pullchanges" $}}
+{{else}}
+<div class="issuepage">
+  <aside class="issueside" aria-label="Details">
+    <dl class="iprops">
+      <dt>Status</dt><dd>{{pullStatusIcon $p.Status}} {{pullStatusLabel $p.Status}}</dd>
+      <dt>Into</dt><dd><a class="pref" href="{{repoURL $repo "tree" $p.Base ""}}">{{$p.Base}}</a></dd>
+      <dt>From</dt><dd>{{if .Pull.HeadMissing}}<span class="pref gone" title="The branch is gone">{{$p.Head}}</span>{{else}}<a class="pref" href="{{repoURL $repo "tree" $p.Head ""}}">{{$p.Head}}</a>{{end}}</dd>
+      <dt>Reviews</dt><dd>{{range .Verdicts}}<span class="pverdict v-{{.State}}" title="{{.Reviewer}} {{reviewLabel .State}}">{{if eq .State "approved"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}{{.Reviewer}}</span>{{else}}<span class="muted">None yet</span>{{end}}</dd>
+      {{if .Pull.RequiredApprovals}}<dt>Needs</dt><dd>{{.Pull.RequiredApprovals}} approval{{if ne .Pull.RequiredApprovals 1}}s{{end}} · has {{$p.Approvals}}</dd>{{end}}
+      {{with .Pull.Issues}}<dt>Issues</dt><dd class="pissues">{{range .}}<a href="{{issueURL $repo .Number}}" title="{{.Title}}">{{statusIcon .Status}}<span class="crumbid">{{.ID}}</span></a>{{if .Closes}}<span class="badge ok" title="Completed when this merges into the default branch">fixes</span>{{end}}{{end}}</dd>{{end}}
+      <dt>Opened</dt><dd><time datetime="{{$p.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}" title="{{$p.CreatedAt.Format "2 Jan 2006 15:04 MST"}}">{{ago $p.CreatedAt}}</time>{{if and $p.Author (ne $p.Author $.SoftServe)}} by {{$p.Author}}{{end}}</dd>
+      {{if eq $p.Status "merged"}}<dt>Merged</dt><dd>{{methodLabel $p.MergeMethod}}{{with $p.MergeSHA}} · <a class="sha" href="{{repoURL $repo (printf "commit/%s" .) "" ""}}">{{short .}}</a>{{end}}</dd>{{end}}
+    </dl>
+    {{if and .CanWrite (ne $p.Status "merged")}}
+    <div class="pstateforms">
+      {{template "formerror" .StateErr}}
+      {{if eq $p.Status "draft"}}{{template "pullstate" (stateForm $repo $p.Number "open" "Mark ready for review")}}{{end}}
+      {{if eq $p.Status "open"}}{{template "pullstate" (stateForm $repo $p.Number "draft" "Convert to draft")}}{{end}}
+      {{if eq $p.Status "closed"}}{{template "pullstate" (stateForm $repo $p.Number "open" "Reopen")}}{{else}}{{template "pullstate" (stateForm $repo $p.Number "closed" "Close without merging")}}{{end}}
+    </div>
+    {{end}}
+  </aside>
+
+  <div class="issuemain">
+    {{if .Description}}<div class="markdown idesc">{{.Description}}</div>{{else}}<p class="muted idesc">No description.{{if .CanWrite}} <a href="{{pullURL $repo $p.Number "edit"}}">Add one</a>.{{end}}</p>{{end}}
+
+    {{with .Pull.Mergeability}}{{template "mergebox" $}}{{end}}
+
+    {{with .CompareErr}}<p class="note">{{.}}</p>{{end}}
+    {{with .Compare}}{{if .Commits}}
+    <section class="icommits pcommits" aria-labelledby="commits">
+      <h2 id="commits">Commits <span class="count">{{.TotalCommits}}</span></h2>
+      <ul>
+        {{range .Commits}}<li>
+          <a class="sha" href="{{repoURL $repo (printf "commit/%s" .SHA) "" ""}}">{{.ShortSHA}}</a>
+          <span class="csum">{{.Summary}}</span>
+          <time datetime="{{.Author.When.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Author.Name}}, {{.Author.When.Format "2 Jan 2006 15:04 MST"}}">{{ago .Author.When}}</time>
+        </li>{{end}}
+      </ul>
+      {{if .CommitsTruncated}}<p class="note">Showing the newest {{len .Commits}}.</p>{{end}}
+    </section>
+    {{end}}{{end}}
+
+    <section class="iactivity" aria-labelledby="activity">
+      <h2 id="activity">Conversation</h2>
+      <ol class="timeline">
+        <li class="tevent">{{icon "opened"}}<span class="who">{{if $p.Author}}{{$p.Author}}{{else}}Someone{{end}}</span> opened {{$p.ID}} · <time datetime="{{$p.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{ago $p.CreatedAt}}</time></li>
+        {{range .Timeline}}{{$it := .}}
+        {{with .Event}}<li class="tevent">{{pullEventIcon .}}<span class="who">{{if .Actor}}{{.Actor}}{{else}}Someone{{end}}</span> {{pullEventText .}}{{if eq .Kind "pushed"}} <a class="sha" href="{{repoURL $repo (printf "commit/%s" .To) "" ""}}">{{short .To}}</a>{{end}} · <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{ago .CreatedAt}}</time></li>{{end}}
+        {{with .Review}}<li class="tcomment treview v-{{.State}}" id="review-{{.ID}}">{{if eq .State "approved"}}{{icon "check"}}{{else if eq .State "changes_requested"}}{{icon "alert"}}{{else}}{{icon "comment"}}{{end}}
+          <article>
+            <header><span class="who">{{if .Reviewer}}{{.Reviewer}}{{else}}Someone{{end}}</span> <span class="vstate">{{reviewLabel .State}}</span> at <a class="sha" href="{{repoURL $repo (printf "commit/%s" .CommitSHA) "" ""}}">{{short .CommitSHA}}</a> <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{ago .CreatedAt}}</time></header>
+            {{if $it.Body}}<div class="markdown">{{$it.Body}}</div>{{end}}
+          </article>
+        </li>{{end}}
+        {{if .Comment}}{{$c := .Comment}}<li class="tcomment" id="comment-{{$c.ID}}">{{icon "comment"}}
+          <article>
+            <header><span class="who">{{if $c.Author}}{{$c.Author}}{{else}}Someone{{end}}</span>{{if $c.Path}} on <span class="pcpath">{{$c.Path}}:{{$c.Line}}</span>{{if $c.Outdated}} <span class="badge">outdated</span>{{end}}{{end}} <time datetime="{{$c.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{ago $c.CreatedAt}}</time>{{if $c.Edited}} <span class="muted">· edited</span>{{end}}
+              {{if .CanEdit}}<span class="grow"></span><a href="{{pullCommentURL $repo $p.Number $c.ID "edit"}}">Edit</a> <a class="danger" href="{{pullCommentURL $repo $p.Number $c.ID "delete"}}">Delete…</a>{{end}}
+            </header>
+            {{if $c.Path}}<pre class="pquote"><span class="ln">{{$c.Line}}</span>{{$c.LineText}}</pre>{{end}}
+            <div class="markdown">{{.Body}}</div>
+          </article>
+        </li>{{end}}
+        {{end}}
+      </ol>
+      {{if .CanComment}}
+      <form class="commentform" method="post" action="{{pullURL $repo $p.Number "comment"}}">
+        {{template "formerror" .CommentErr}}
+        <label class="field"><span class="visually-hidden">Comment</span>
+          <textarea name="body" rows="4" required placeholder="Leave a comment. Markdown works.">{{.CommentDraft}}</textarea>
+        </label>
+        <div class="actions"><button type="submit">Comment</button></div>
+      </form>
+      {{else}}<p class="note">Sign in to comment.</p>{{end}}
+
+      {{if .CanReview}}
+      <details class="previewbox"{{if .ReviewErr}} open{{end}}>
+        <summary>{{icon "chevron"}}Review{{if .IsAuthor}} (you opened it, so you can comment as a review){{end}}</summary>
+        <form class="commentform" method="post" action="{{pullURL $repo $p.Number "review"}}">
+          {{template "formerror" .ReviewErr}}
+          <label class="field"><span class="visually-hidden">Review</span>
+            <textarea name="body" rows="3" placeholder="What you think, in Markdown. Optional when approving.">{{.ReviewDraft}}</textarea>
+          </label>
+          <fieldset class="vchoice">
+            <legend class="visually-hidden">Verdict</legend>
+            {{if not .IsAuthor}}<label class="check"><input type="radio" name="state" value="approved" required> <span>Approve</span></label>
+            <label class="check"><input type="radio" name="state" value="changes_requested"> <span>Ask for changes</span></label>{{end}}
+            <label class="check"><input type="radio" name="state" value="commented"{{if .IsAuthor}} checked{{end}}> <span>Comment</span></label>
+          </fieldset>
+          <div class="actions"><button type="submit" class="secondary">Submit review</button></div>
+        </form>
+      </details>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "pullstate"}}{{/* . is stateForm: Repo, Number, Status, Label */}}
+<form method="post" action="{{pullURL .Repo .Number "state"}}"><input type="hidden" name="status" value="{{.Status}}"><button type="submit" class="secondary{{if eq .Status "closed"}} quiet{{end}}">{{.Label}}</button></form>
+{{end}}
+
+{{define "mergebox"}}{{/* . is the page; the request is open or a draft */}}{{$p := .Data.Pull}}{{$m := $p.Mergeability}}{{$repo := .Repo.Name}}
+<section class="mergebox ms-{{$m.State}}{{if $m.CanMerge}} ready{{end}}" aria-labelledby="mergehead">
+  <h2 id="mergehead">{{if $m.CanMerge}}{{icon "merge"}}Ready to merge{{else if eq $m.State "conflicts"}}{{icon "alert"}}The branches conflict{{else if eq $m.State "up_to_date"}}{{icon "done"}}Nothing left to merge{{else if eq $m.State "missing_branch"}}{{icon "alert"}}A branch is gone{{else if eq $m.State "clean"}}{{icon "merge"}}No conflicts with {{$p.Base}}{{else}}{{icon "alert"}}Can't tell whether it merges{{end}}</h2>
+  {{if $m.Conflicts}}<p class="note">In {{range $i, $f := $m.Conflicts}}{{if $i}}, {{end}}<code>{{$f}}</code>{{end}}.</p>{{end}}
+  {{if and $m.Blockers (not $m.CanMerge)}}<ul class="blockers">{{range $m.Blockers}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{template "formerror" .Data.MergeErr}}
+  {{if $m.CanMerge}}
+  <form class="mergeform" method="post" action="{{pullURL $repo $p.Number "merge"}}">
+    <input type="hidden" name="expect_head" value="{{$m.HeadSHA}}">
+    <label class="field">How <select name="method">{{range .Data.Methods}}<option value="{{.}}"{{if eq . $.Data.Method}} selected{{end}}>{{methodLabel .}}</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="delete_branch"> <span>Delete <code>{{$p.Head}}</code> afterwards</span></label>
+    <div class="actions"><button type="submit">Merge into {{$p.Base}}</button></div>
+  </form>
+  {{end}}
+</section>
+{{end}}
+
+{{define "pullchanges"}}{{/* . is the page */}}{{$d := .Data}}{{$p := $d.Pull}}{{$repo := .Repo.Name}}
+{{with $d.CompareErr}}<p class="note">{{.}}</p>{{end}}
+{{if not $d.FormPlaced}}{{template "formerror" $d.LineErr}}{{end}}
+{{with $d.Compare}}
+{{if eq .MergeBase .HeadCommit}}<p class="empty"><code>{{$p.Base}}</code> already has everything in <code>{{$p.Head}}</code>.</p>
+{{else}}
+{{$v := $d.Diff}}
+<nav class="difftools" aria-label="Diff options">
+  <a href="{{$v.WhitespaceURL}}" class="toggle"{{if $v.IgnoreWhitespace}} aria-current="true"{{end}}>{{if $v.IgnoreWhitespace}}{{icon "check"}}Showing{{else}}Show{{end}} without whitespace changes</a>
+  {{if $v.Path}}<span class="grow"></span><span class="muted">Only <code>{{$v.Path}}</code> · <a href="{{$v.AllFilesURL}}">All files</a></span>{{end}}
+</nav>
+{{if $d.Outdated}}<p class="note">{{$d.Outdated}} comment{{if ne $d.Outdated 1}}s are{{else}} is{{end}} on lines that have changed since; {{if eq $d.Outdated 1}}it's{{else}}they're{{end}} in the <a href="{{$d.ConversationURL}}">conversation</a>.</p>{{end}}
+{{if $d.CanComment}}{{if and (ne $p.Status "merged") (ne $p.Status "closed")}}<p class="note">Select a line number to comment on that line.</p>{{end}}{{end}}
+{{if $v.Files}}
+<table class="changes">
+  <tbody>
+  {{range $v.Files}}
+  <tr>
+    <td class="status {{.Status}}" title="{{.Status}}">{{diffIcon .Status}}<span class="dword">{{.Status}}</span></td>
+    <td class="name"><a href="#{{.ID}}">{{if .OldPath}}{{.OldPath}} → {{end}}{{.Path}}</a></td>
+    <td class="stat">{{if .Binary}}binary{{else}}<span class="add">+{{.Additions}}</span> <span class="del">−{{.Deletions}}</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">No changes{{if $v.IgnoreWhitespace}} other than whitespace{{end}}.</p>{{end}}
+{{if $v.PatchTruncated}}<p class="note">The diff is longer than 1 MiB, so it's cut short. Each file left out links to its own diff.</p>{{end}}
+<div class="commit compared">
+{{range $d.Files}}{{$f := .}}
+<details class="filediff" id="{{.ID}}" open>
+  <summary>{{icon "chevron"}}<span class="dstatus {{.Status}}" title="{{.Status}}">{{diffIcon .Status}}<span class="visually-hidden">{{.Status}}: </span></span><span class="fname">{{if .OldPath}}{{.OldPath}} → {{end}}{{.Path}}</span><span class="grow"></span>{{if not .Binary}}<span class="stat"><span class="add">+{{.Additions}}</span> <span class="del">−{{.Deletions}}</span></span>{{end}}</summary>
+  {{if .Binary}}<p class="empty">Binary file, not shown.</p>
+  {{else if not .Shown}}<p class="empty">Not shown, to keep the page under 1 MiB. <a href="{{.FullURL}}">Show this file's diff</a></p>
+  {{else if not .Rows}}<p class="empty">{{if eq .Status "renamed"}}Renamed without changes.{{else}}No changes to the content.{{end}}</p>
+  {{else}}
+  <div class="diffscroll"><table class="difftable pdiff">
+    <tbody>
+    {{range .Rows}}{{if eq .Kind "hunk"}}<tr class="hunk"><td colspan="3">{{.Text}}</td></tr>
+    {{else}}<tr class="{{.Kind}}"{{with .ID}} id="{{.}}"{{end}}><td class="ln">{{if .Old}}{{.Old}}{{end}}</td><td class="ln">{{if .New}}{{if .CommentURL}}<a class="lnc" href="{{.CommentURL}}" title="Comment on line {{.New}}"><span class="visually-hidden">Comment on line </span>{{.New}}</a>{{else}}{{.New}}{{end}}{{end}}</td><td class="dl">{{if eq .Kind "add"}}+{{else if eq .Kind "del"}}-{{else if eq .Kind "ctx"}} {{end}}{{.Text}}</td></tr>
+    {{if or .Comments .Form}}<tr class="lthread"><td colspan="3"><div class="lthreadin">
+      {{range .Comments}}{{$c := .Comment}}<article class="lcomment" id="comment-{{$c.ID}}">
+        <header><span class="who">{{if $c.Author}}{{$c.Author}}{{else}}Someone{{end}}</span> <time datetime="{{$c.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{ago $c.CreatedAt}}</time>{{if $c.Edited}} <span class="muted">· edited</span>{{end}}
+          {{if .CanEdit}}<span class="grow"></span><a href="{{pullCommentURL $repo $p.Number $c.ID "edit"}}">Edit</a> <a class="danger" href="{{pullCommentURL $repo $p.Number $c.ID "delete"}}">Delete…</a>{{end}}</header>
+        <div class="markdown">{{.Body}}</div>
+      </article>{{end}}
+      {{if .Form}}<form class="lineform" method="post" action="{{pullURL $repo $p.Number "comment"}}">
+        {{template "formerror" $d.LineErr}}
+        <input type="hidden" name="path" value="{{$f.Path}}"><input type="hidden" name="line" value="{{.New}}">
+        {{with $v.Path}}<input type="hidden" name="path_filter" value="{{.}}">{{end}}{{if $v.IgnoreWhitespace}}<input type="hidden" name="w" value="1">{{end}}
+        <label class="field"><span class="visually-hidden">Comment on line {{.New}} of {{$f.Path}}</span>
+          <textarea name="body" rows="3" required autofocus placeholder="Comment on line {{.New}}. Markdown works.">{{$d.CommentDraft}}</textarea>
+        </label>
+        <div class="actions"><button type="submit">Comment</button> <a class="button secondary" href="{{$d.ChangesURL}}#{{.ID}}">Cancel</a></div>
+      </form>{{else if .Comments}}{{if .CommentURL}}<p class="lreply"><a href="{{.CommentURL}}">Reply</a></p>{{end}}{{end}}
+    </div></td></tr>{{end}}
+    {{end}}{{end}}</tbody>
+  </table></div>
+  {{end}}
+  {{if and .Shown .Cut}}<p class="note cut">This file's diff is too long to show in full here. <a href="{{.FullURL}}">Show all of it</a></p>{{end}}
+</details>
+{{end}}
+</div>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "pulledit"}}{{template "head" .}}
+{{template "repohead" .}}
+{{with .Data}}
+<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $.Repo.Name "pulls" "" ""}}">Pull requests</a><span class="sep" aria-hidden="true">/</span><a class="crumbid" href="{{pullURL $.Repo.Name .Number}}">{{.ID}}</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Edit</span></nav>
+<h1 class="visually-hidden">Edit {{.ID}}</h1>
+{{template "formerror" .Err}}
+<form class="manage issueform" method="post" action="{{pullURL $.Repo.Name .Number "edit"}}">
+  <label class="field">Title
+    <input type="text" name="title" value="{{.Title}}" required maxlength="256" autocomplete="off">
+  </label>
+  {{if .Branches}}<label class="field">Into
+    <select name="base">{{range .Branches}}<option value="{{.}}"{{if eq . $.Data.Base}} selected{{end}}>{{.}}</option>{{end}}</select>
+  </label>{{end}}
+  <label class="field">Description <span class="hint">Markdown</span>
+    <textarea name="description" rows="14">{{.Description}}</textarea>
+  </label>
+  <div class="actions"><button type="submit">Save</button> <a class="button secondary" href="{{pullURL $.Repo.Name .Number}}">Cancel</a></div>
+</form>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "pullcommentedit"}}{{template "head" .}}
+{{template "repohead" .}}
+{{with .Data}}
+<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $.Repo.Name "pulls" "" ""}}">Pull requests</a><span class="sep" aria-hidden="true">/</span><a class="crumbid" href="{{pullURL $.Repo.Name .Number}}">{{.ID}}</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Edit comment</span></nav>
+<h1 class="visually-hidden">Edit a comment on {{.ID}}</h1>
+{{template "formerror" .Err}}
+<form class="manage issueform" method="post" action="{{pullCommentURL $.Repo.Name .Number .Comment.ID "edit"}}">
+  {{if .Comment.Path}}<p class="note">On <code>{{.Comment.Path}}:{{.Comment.Line}}</code></p>{{end}}
+  <label class="field">Comment <span class="hint">Markdown</span>
+    <textarea name="body" rows="8" required autofocus>{{.Body}}</textarea>
+  </label>
+  <div class="actions"><button type="submit">Save</button> <a class="button secondary" href="{{.Back}}">Cancel</a></div>
+</form>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "pullsettings"}}{{template "head" .}}
+{{template "repohead" .}}
+{{with .Data}}
+<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $.Repo.Name "pulls" "" ""}}">Pull requests</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Merge rule</span></nav>
+<h1 class="visually-hidden">Merge rule for {{$.Repo.Name}}</h1>
+{{template "formerror" .Err}}
+<form class="manage" method="post" action="{{repoURL $.Repo.Name "pulls/settings" "" ""}}">
+  <label class="field">Approvals needed to merge <span class="hint">0 for none. Only approvals from people who can write to the repository count, and nobody can approve their own pull request.</span>
+    <input type="number" name="required_approvals" value="{{.RequiredApprovals}}" min="0" max="10" inputmode="numeric" required>
+  </label>
+  <p class="note">Merging always needs admin access to the repository. With approvals required, a reviewer asking for changes also holds a merge back until they approve.</p>
+  <div class="actions"><button type="submit">Save</button> <a class="button secondary" href="{{repoURL $.Repo.Name "pulls" "" ""}}">Cancel</a></div>
+</form>
+{{end}}
+{{template "foot" .}}{{end}}
