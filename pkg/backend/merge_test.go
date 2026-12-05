@@ -71,8 +71,10 @@ func TestMergeRefusesMovedBase(t *testing.T) {
 	t.Cleanup(func() { beforeUpdateRef = func() {} })
 
 	recorded := false
-	_, err := be.Merge(ctx, admin, r, MergeOptions{Base: "main", Head: "feature", Method: pull.MethodMerge, Message: "m",
-		OnMerged: func(MergeResult) error { recorded = true; return nil }})
+	_, err := be.Merge(ctx, admin, r, MergeOptions{
+		Base: "main", Head: "feature", Method: pull.MethodMerge, Message: "m",
+		OnMerged: func(MergeResult) error { recorded = true; return nil },
+	})
 	if !errors.Is(err, ErrRefMoved) {
 		t.Fatalf("merge over a moved base: %v", err)
 	}

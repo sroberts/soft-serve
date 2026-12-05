@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1215,4 +1214,23 @@ func issuePulls(ctx context.Context, h db.Handler, issueID int64) ([]IssuePull, 
 		out[i] = IssuePull{ID: p.Identifier(), Number: p.Number, Title: p.Title, Status: p.Status, Closes: closes[i]}
 	}
 	return out, nil
+}
+
+// PullCounts are how many of a repository's requests are open (drafts
+// included), merged and closed, and all of them, for tabs and counts.
+func (l *Local) PullCounts(ctx context.Context, name string) (map[string]int, error) {
+	r, _, err := l.issueRepo(ctx, name, access.ReadOnlyAccess)
+	if err != nil {
+		return nil, err
+	}
+	c, err := pull.Counts(ctx, db.FromContext(ctx), r.ID())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]int{
+		"open":   c[pull.Open] + c[pull.Draft],
+		"merged": c[pull.Merged],
+		"closed": c[pull.Closed],
+		"all":    c[pull.Open] + c[pull.Draft] + c[pull.Merged] + c[pull.Closed],
+	}, nil
 }
