@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	gopath "path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,6 +66,8 @@ var uiFS embed.FS
 
 var uiTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 	"ago":            ago,
+	"keepFlags":      keepFlags,
+	"shellWord":      shellWord,
 	"bytes":          func(n int64) string { return humanize.Bytes(uint64(max(n, 0))) }, //nolint:gosec
 	"comma":          func(n int) string { return humanize.Comma(int64(n)) },
 	"short":          func(s string) string { return s[:min(len(s), 7)] },
@@ -212,8 +215,7 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, r, nil, http.StatusUnauthorized, "Those credentials aren't valid.")
 		return
 	}
-	b := newBrowser(r.Context(), c.user, cloneBase(r, h.verifier), sshURL(config.FromContext(r.Context()), r))
-	b.owner = ownerFor(r.Context(), c.outpostEmail)
+	b := newCallerBrowser(r, c, h.verifier)
 	p := page{SiteName: config.FromContext(r.Context()).Name, SignedIn: c.outpostUser}
 	if c.user != nil {
 		p.SoftServe = c.user.Username()
@@ -1027,4 +1029,22 @@ func breakable(name string) template.HTML {
 		}
 	}
 	return template.HTML(b.String()) //nolint:gosec // escaped
+}
+
+// flagPattern is a command-line option: one or two dashes and a name.
+var flagPattern = regexp.MustCompile(`(^|\s)(--?[A-Za-z][A-Za-z0-9-]*)`)
+
+// keepFlags is a shell command as HTML in which each option is kept on one
+// line, so a narrow screen never wraps --app into "-" and "-app", which reads
+// as two options. The text is unchanged, so copying it copies the command.
+func keepFlags(cmd string) template.HTML {
+	var b strings.Builder
+	last := 0
+	for _, m := range flagPattern.FindAllStringSubmatchIndex(cmd, -1) {
+		b.WriteString(template.HTMLEscapeString(cmd[last:m[4]]))
+		b.WriteString(`<span class="nobr">` + template.HTMLEscapeString(cmd[m[4]:m[5]]) + `</span>`)
+		last = m[5]
+	}
+	b.WriteString(template.HTMLEscapeString(cmd[last:]))
+	return template.HTML(b.String()) //nolint:gosec // every piece is escaped above
 }

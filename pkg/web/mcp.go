@@ -24,8 +24,7 @@ func mcpHandler(v *outpostVerifier) http.Handler {
 	cache := mcp.NewSchemaCache()
 	stream := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
-		b := newBrowser(r.Context(), c.user, cloneBase(r, v), sshURL(config.FromContext(r.Context()), r))
-		b.owner = ownerFor(r.Context(), c.outpostEmail)
+		b := newCallerBrowser(r, c, v)
 		return newMCPServer(b, c.outpostUser, cache)
 	}, &mcp.StreamableHTTPOptions{
 		// Each request stands alone, so a restart loses nothing, and there
