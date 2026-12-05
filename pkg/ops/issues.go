@@ -856,8 +856,16 @@ func (l *Local) CreateIssue(ctx context.Context, name string, c IssueCreate) (Is
 			if err != nil {
 				return err
 			}
-			if _, err := issue.AddLabel(ctx, tx, row.ID, lb.ID); err != nil {
+			added, err := issue.AddLabel(ctx, tx, row.ID, lb.ID)
+			if err != nil {
 				return err
+			}
+			// Labels given at the start are in the activity too, as
+			// though added straight after.
+			if added {
+				if err := issue.Log(ctx, tx, row.ID, l.actorID(), issue.EventLabelAdded, "", lb.Name); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
