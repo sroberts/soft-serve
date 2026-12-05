@@ -76,6 +76,20 @@
     <summary>{{icon "chevron"}}Clone or download</summary>
     {{if .Repo.Clone.SSH}}<div class="cloneline"><span>SSH</span> <code class="copy" id="clone-ssh">git clone {{.Repo.Clone.SSH}}</code><button type="button" class="copybtn" data-copy="clone-ssh" aria-label="Copy the SSH clone command" hidden>{{icon "copy"}}{{icon "check"}}</button></div>{{end}}
     {{if .Repo.Clone.HTTPS}}<div class="cloneline"><span>HTTPS</span> <code class="copy" id="clone-https">git clone {{.Repo.Clone.HTTPS}}</code><button type="button" class="copybtn" data-copy="clone-https" aria-label="Copy the HTTPS clone command" hidden>{{icon "copy"}}{{icon "check"}}</button></div>{{end}}
+    {{if .Repo.Clone.HTTPSSetupPrompt}}<details class="setup">
+      <summary>{{icon "chevron"}}Needs an Outpost token: set up once per computer</summary>
+      <ol class="steps">
+        <li><p>On the machine running Outpost, as an Outpost admin, make a token for <code>{{.Repo.Clone.OutpostApp}}</code> and copy the token it prints:</p>
+          <div class="cloneline"><code class="copy" id="clone-mktoken">{{keepFlags (printf "outpost token create %s --app %s" (or (and .SignedIn (shellWord .SignedIn)) "<you>") (shellWord .Repo.Clone.OutpostApp))}}</code><button type="button" class="copybtn" data-copy="clone-mktoken" aria-label="Copy the command that makes a token" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
+        <li><p>On the computer you'll clone to, run this, then paste the token at the prompt and press Enter:</p>
+          <div class="cloneline"><code class="copy" id="clone-token">{{keepFlags .Repo.Clone.HTTPSSetupPrompt}}</code><button type="button" class="copybtn" data-copy="clone-token" aria-label="Copy the command that saves your token" hidden>{{icon "copy"}}{{icon "check"}}</button></div>
+          <p class="aside">Nothing shows as you paste. It's saved in <code>~/.gitconfig</code> for this server only, not in your shell history.</p></li>
+        <li><p>Clone:</p>
+          <div class="cloneline"><code class="copy" id="clone-https-step">git clone {{.Repo.Clone.HTTPS}}</code><button type="button" class="copybtn" data-copy="clone-https-step" aria-label="Copy the clone command for step 3" hidden>{{icon "copy"}}{{icon "check"}}</button></div></li>
+      </ol>
+      <p class="recover">Git asks for a password, or can't reach the repository? The token is missing or has expired: make a new one and run step 2 again, which replaces it. To remove it:</p>
+      <div class="cloneline"><code class="copy" id="clone-untoken">{{keepFlags .Repo.Clone.HTTPSSetupUndo}}</code><button type="button" class="copybtn" data-copy="clone-untoken" aria-label="Copy the command that removes your token" hidden>{{icon "copy"}}{{icon "check"}}</button></div>
+    </details>{{end}}
     {{if $sshNote}}<p class="note sshnote">No SSH clone command is shown because the server's SSH address isn't known. Set <code>SOFT_SERVE_SSH_PUBLIC_URL</code> (or <code>ssh.public_url</code> in <code>config.yaml</code>) to the address people reach it at, such as <code>ssh://git.example.com</code>. Only admins see this.</p>{{end}}
     {{if not .Repo.Empty}}<p class="downloads">{{icon "download"}}Download {{if .Ref}}<code>{{.Ref}}</code>{{else}}the default branch{{end}}: <a href="{{archiveURL .Repo.Name .Ref "tar.gz"}}" download>.tar.gz</a> · <a href="{{archiveURL .Repo.Name .Ref "zip"}}" download>.zip</a></p>{{end}}
   </details>

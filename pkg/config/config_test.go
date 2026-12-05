@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
@@ -290,5 +291,32 @@ func TestValidateParsesAllowedHosts(t *testing.T) {
 	cfg.SSH.ClientAllowedHosts = []string{"10.0.0.0/99"}
 	if err := cfg.Validate(); err == nil {
 		t.Error("Validate() accepted an invalid network")
+	}
+}
+
+// Only SQLite is supported: Postgres and anything else refuse to start,
+// rather than falling back to SQLite with an empty database.
+func TestValidateDBDriver(t *testing.T) {
+	for _, tt := range []struct {
+		driver, want string
+	}{
+		{"sqlite", ""},
+		{"", ""},
+		{"postgres", "Postgres is no longer supported"},
+		{"postgresql", "Postgres is no longer supported"},
+		{"mysql", `"mysql" is not supported`},
+	} {
+		cfg := DefaultConfig()
+		cfg.DataPath = t.TempDir()
+		cfg.DB.Driver = tt.driver
+		err := cfg.Validate()
+		switch {
+		case tt.want == "" && err != nil:
+			t.Errorf("driver %q: %v", tt.driver, err)
+		case tt.want == "" && cfg.DB.Driver != "sqlite":
+			t.Errorf("driver %q: became %q, want sqlite", tt.driver, cfg.DB.Driver)
+		case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+			t.Errorf("driver %q: got %v, want an error containing %q", tt.driver, err, tt.want)
+		}
 	}
 }

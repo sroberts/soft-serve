@@ -282,7 +282,7 @@ http:
 # The database configuration.
 db:
   # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
+  # Only "sqlite" is supported.
   driver: "sqlite"
   # The database data source name.
   # This is driver specific and can be a file path or connection string.
@@ -338,31 +338,9 @@ name all in uppercase. Here are some examples:
 
 #### Database Configuration
 
-Soft Serve supports both SQLite and Postgres for its database. Like all other Soft Serve settings, you can change the database _driver_ and _data source_ using either `config.yaml` or environment variables. The default config uses SQLite as the default database driver.
+Soft Serve stores its database in SQLite, in `soft-serve.db` under the data path by default. Like all other Soft Serve settings, you can change the _data source_ using either `config.yaml` or the `SOFT_SERVE_DB_DATA_SOURCE` environment variable. A relative path is taken from the data path.
 
-To use Postgres as your database, first create a Soft Serve database:
-
-```sh
-psql -h<hostname> -p<port> -U<user> -c 'CREATE DATABASE soft_serve'
-```
-
-Then set the database _data source_ to point to your Postgres database. For instance, if you're running Postgres locally, using the default user `postgres` and using a database name `soft_serve`, you would have this config in your config file or environment variable:
-
-```
-db:
-  driver: "postgres"
-  data_source: "postgres://postgres@localhost:5432/soft_serve?sslmode=disable"
-```
-
-Environment variables equivalent:
-
-```sh
-SOFT_SERVE_DB_DRIVER=postgres \
-SOFT_SERVE_DB_DATA_SOURCE="postgres://postgres@localhost:5432/soft_serve?sslmode=disable" \
-soft serve
-```
-
-You can specify a database connection password in the _data source_ url. For example, `postgres://myuser:dbpass@localhost:5432/my_soft_serve_db`.
+Postgres was supported up to v0.16.x and has been removed. A server configured with `driver: "postgres"` refuses to start.
 
 #### LFS Configuration
 
@@ -429,9 +407,16 @@ Things to know:
   checks SSH keys as usual. Every connection reaches Soft Serve from
   `127.0.0.1`, so its logs can't tell callers apart by address.
 - **Git over HTTPS goes through the gateway.** Git can't do a browser login, so
-  send an Outpost access token with each request:
-  `git -c http.extraHeader="Outpost-Token: opat_..." clone https://soft-serve.<tailnet>.ts.net/<repo>`.
-  Soft Serve's own HTTP authentication still applies on top.
+  it sends an Outpost access token with each request instead. Make one for
+  the user (`outpost token create <user> --app soft-serve`), then tell git
+  to send it to this server, once per computer:
+  `git config --global http.https://soft-serve.<tailnet>.ts.net/.extraHeader "Outpost-Token: opat_..."`.
+  The gateway swaps the token for an identity token, and you clone, fetch and
+  push as the Soft Serve user with the same name as your Outpost user, with
+  the same access checks as SSH. An Outpost user with no Soft Serve account
+  of that name gets anonymous access. Soft Serve credentials sent in
+  `Authorization` (a Soft Serve access token, say) still take precedence. The
+  clone panel in the web view shows the HTTPS URL and this command.
 - **The Git daemon isn't forwarded.** `git://` has no authentication, so it
   stays on loopback. Set `SOFT_SERVE_GIT_ENABLED=false` if you don't want it at
   all.

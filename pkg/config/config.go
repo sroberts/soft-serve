@@ -543,7 +543,16 @@ func (c *Config) Validate() error {
 		c.HTTP.TLSCertPath = filepath.Join(c.DataPath, c.HTTP.TLSCertPath)
 	}
 
-	if strings.HasPrefix(c.DB.Driver, "sqlite") && !filepath.IsAbs(c.DB.DataSource) {
+	switch c.DB.Driver {
+	case "sqlite":
+	case "":
+		c.DB.Driver = "sqlite"
+	case "postgres", "postgresql":
+		return fmt.Errorf("db.driver: Postgres is no longer supported; use \"sqlite\" (the last release with Postgres is v0.16.x)")
+	default:
+		return fmt.Errorf("db.driver: %q is not supported; use \"sqlite\"", c.DB.Driver)
+	}
+	if !filepath.IsAbs(c.DB.DataSource) {
 		c.DB.DataSource = filepath.Join(c.DataPath, c.DB.DataSource)
 	}
 

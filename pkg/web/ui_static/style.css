@@ -365,6 +365,23 @@ mark { background: var(--accent-soft); color: inherit; border-radius: min(var(--
 .repohead .desc { margin: 4px 0 0; color: var(--muted); }
 .repohead .access { margin: 4px 0 0; color: var(--muted); font-size: var(--text-meta); }
 .clone .sshnote { margin: 10px 0 0; font-size: var(--text-meta); }
+/* HTTPS sign-in setup behind Outpost: a fold under the HTTPS command, so
+   anyone already set up sees only the commands. Its steps hang from the
+   command column, under the HTTPS line they lead to. */
+.clone .setup { margin: 6px 0 0 calc(3.5em + 8px); font-size: var(--text-meta); }
+.clone .setup > summary { color: var(--muted); font-size: var(--text-meta); width: max-content; max-width: 100%; }
+.clone .setup > summary:hover { color: var(--text); }
+.clone .steps { margin: 8px 0 0; padding-left: 2.5ch; color: var(--muted); }
+.clone .steps > li + li { margin-top: 10px; }
+.clone .steps > li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.clone .steps p { margin: 0; max-width: 72ch; }
+.clone .steps .cloneline { margin-top: 6px; }
+.clone .setup .recover { margin: 12px 0 0; max-width: 72ch; color: var(--muted); }
+.clone .steps p.aside { margin-top: 6px; }
+.clone .nobr { white-space: nowrap; }
+/* On a phone the fold gives up its indent: it still sits right under the
+   HTTPS line, and the commands get the width back. */
+@media (max-width: 480px) { .clone .setup { margin-left: 0; } }
 .clone .downloads { margin: 10px 0 0; font-size: var(--text-meta); color: var(--muted); }
 
 .clone { margin: 12px 0 0; }
@@ -529,10 +546,12 @@ table { border-collapse: collapse; width: 100%; }
 .files .when { color: var(--muted); font-size: var(--text-meta); white-space: nowrap; text-align: right; width: 1%; }
 .files thead td { padding: calc(var(--space) * 1.125) calc(var(--space) * 1.5); background: var(--bg); border-bottom: var(--rule-w) solid var(--line); font-size: var(--text-meta); }
 /* width 0 and min-width 100%: the row fills its cell but never widens the table. */
-.files .latest .row { display: flex; gap: 8px; align-items: baseline; width: 0; min-width: 100%; overflow: hidden; }
-.files .latest a:not(.sha) { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.files .latest .author { font-weight: var(--weight-strong); white-space: nowrap; }
-.files .latest time { color: var(--muted); white-space: nowrap; }
+:is(.files, .file) .latest .row { display: flex; gap: 8px; align-items: baseline; width: 0; min-width: 100%; overflow: hidden; }
+:is(.files, .file) .latest a:not(.sha) { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+:is(.files, .file) .latest .author { font-weight: var(--weight-strong); white-space: nowrap; }
+:is(.files, .file) .latest time { color: var(--muted); white-space: nowrap; }
+/* A file's latest commit sits above its header, as a directory's tops its list. */
+.file > .latest { padding: 9px 14px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--text-meta); }
 .files tbody tr:first-child td { border-top: 0; }
 
 .readme, .file, .card {
@@ -1137,8 +1156,9 @@ pre.payload { margin: 0; padding: 10px 12px; background: var(--bg); border: var(
   .files tbody td { height: 44px; padding-block: 0; }
   .files .name a { display: block; padding-block: 11px; }
   .files thead td { padding-block: 0; }
-  .files .latest .row > a { padding-block: 12px; }
-  .files .latest .row { align-items: center; }
+  :is(.files, .file) .latest .row > a { padding-block: 12px; }
+  :is(.files, .file) .latest .row { align-items: center; }
+  .file > .latest { padding-block: 0; }
 
   .repos li, .commits li, .refs li { position: relative; }
   .repos .repo::after, .commits .summary::after, .refs a.refname::after {

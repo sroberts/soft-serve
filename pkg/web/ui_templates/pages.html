@@ -73,6 +73,7 @@
 {{template "pathbar" .}}
 {{with .Data}}
 <article class="file">
+  {{with .LastCommit}}<div class="latest"><div class="row"><span class="author">{{.Author}}</span> <a href="{{repoURL $.Repo.Name (printf "commit/%s" .SHA) "" ""}}">{{.Summary}}</a><span class="grow"></span><a class="sha" href="{{repoURL $.Repo.Name (printf "commit/%s" .SHA) "" ""}}">{{.ShortSHA}}</a> <time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.When.Format "2 Jan 2006 15:04 MST"}}">{{ago .When}}</time></div></div>{{end}}
   <header>
     <span>{{bytes .Blob.Size}}{{if .Blob.LFS}} · stored with Git LFS{{end}}{{if .Blob.Truncated}} · showing the first 1 MiB{{end}}{{with .Cut}} · the first {{comma .Shown}} of {{comma .Total}} lines (<a href="{{.AllURL}}">show all</a>){{end}}{{if .Sel.Start}} · {{if eq .Sel.Start .Sel.End}}line {{.Sel.Start}}{{else}}lines {{.Sel.Start}}–{{.Sel.End}}{{end}} selected (<a href="{{.ClearURL}}">clear</a>){{else if .Lines}} · <span class="pointer-only">click</span><span class="touch-only">tap</span> a line number, then another, to select lines{{end}}</span>
     <span class="grow"></span>

@@ -97,6 +97,16 @@ func TestHistoryOfPath(t *testing.T) {
 	is.Equal(w.Code, http.StatusOK)
 	is.True(strings.Contains(w.Body.String(), "History of"))
 	is.True(!strings.Contains(w.Body.String(), "Touch the guide"))
+
+	// The file page names the latest commit to touch that file, not the
+	// branch's latest.
+	w = f.do(req{path: "/group/open/-/blob?path=src/main.go"})
+	body := w.Body.String()
+	is.True(strings.Contains(body, `<div class="latest">`))
+	is.True(strings.Contains(body, ">First commit</a>"))
+	is.True(!strings.Contains(body, "Touch the guide"))
+	w = f.do(req{path: "/group/open/-/blob?path=docs/guide.md"})
+	is.True(strings.Contains(w.Body.String(), ">Touch the guide</a>"))
 }
 
 // A file tracked by Git LFS shows and serves the stored file, not the

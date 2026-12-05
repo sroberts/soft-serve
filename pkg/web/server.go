@@ -30,7 +30,7 @@ func newRouter(ctx context.Context, v *outpostVerifier) http.Handler {
 
 	// Git routes. They come first, so a clone, fetch or push is never
 	// mistaken for a page.
-	GitController(ctx, router)
+	GitController(ctx, router, v)
 
 	// The REST API, MCP and the web pages. The API and the pages change
 	// repositories on behalf of whoever the request is from, and in a
