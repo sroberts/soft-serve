@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"charm.land/log/v2"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
+	"github.com/charmbracelet/soft-serve/pkg/proto"
 )
 
 // The REST API: JSON under /v1, described by /v1/openapi.json. Reading is
@@ -41,6 +43,17 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Soft Serve" charset="UTF-8", Token`)
 		writeAPIError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+	r = r.WithContext(audit.WithOrigin(r.Context(), audit.Origin{Interface: audit.REST, Gateway: c.outpostUser}))
+	if !safeMethod(r.Method) && proto.IsReadOnly(c.user) {
+		// Every change is refused by the service too; this answers any
+		// method that could change something before it is even routed.
+		writeAPIError(w, http.StatusForbidden, proto.ErrReadOnlyToken.Error())
+		return
+	}
+	if r.URL.Path == "/v1/audit" {
+		serveAudit(w, r, ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user)), c.user == nil)
 		return
 	}
 
@@ -145,6 +158,11 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeAPIError(w, http.StatusNotFound, "not found")
 	}
+}
+
+// safeMethod reports whether an HTTP method only reads.
+func safeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
 // apiDiffOpts reads how a diff is asked for: ignore_whitespace=true, and

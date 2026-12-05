@@ -48,7 +48,7 @@ func newOracleFixture(t *testing.T) *oracleFixture {
 
 	stranger, err := be.CreateUser(ctx, "stranger", proto.UserOptions{})
 	is.NoErr(err)
-	token, err := be.CreateAccessToken(ctx, stranger, "t", time.Now().Add(time.Hour))
+	token, err := be.CreateAccessToken(ctx, stranger, "t", time.Now().Add(time.Hour), true)
 	is.NoErr(err)
 
 	return &oracleFixture{ctx: ctx, owner: owner, be: be, handler: NewRouter(ctx), token: token}

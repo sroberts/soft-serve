@@ -54,7 +54,7 @@ func TestAuthNeverLogsCredentials(t *testing.T) {
 	is.NoErr(err)
 	repo, err := be.CreateRepository(ctx, "secret", owner, proto.RepositoryOptions{Private: true})
 	is.NoErr(err)
-	good, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour))
+	good, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour), true)
 	is.NoErr(err)
 	const bad = "ss_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 

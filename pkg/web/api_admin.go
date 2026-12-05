@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/soft-serve/pkg/ops"
@@ -20,6 +21,22 @@ import (
 //	DELETE /v1/users/NAME/keys?key=KEY  remove one, by key or fingerprint
 //	GET    /v1/settings                 the server settings
 //	PATCH  /v1/settings                 change them
+//	GET    /v1/audit                    the audit log, newest first
+
+// serveAudit answers GET /v1/audit: a page of the audit log, newest first,
+// for server admins only. ?page= counts from 1, and ?per_page= is up to 200.
+func serveAudit(w http.ResponseWriter, r *http.Request, svc *ops.Local, anonymous bool) {
+	c := opsCall{w: w, r: r, svc: svc, anonymous: anonymous}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		c.notAllowed(http.MethodGet, http.MethodHead)
+		return
+	}
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	perPage, _ := strconv.Atoi(q.Get("per_page"))
+	p, err := svc.AuditLog(r.Context(), page, perPage)
+	c.reply(http.StatusOK, p, err)
+}
 
 // serveAdmin answers r if it is an administration request, and reports
 // whether it was one.

@@ -201,7 +201,11 @@ func (l *Local) checkProject(ctx context.Context, r proto.Repository, p *issue.P
 }
 
 // CreateIssueProject implements IssueService.
-func (l *Local) CreateIssueProject(ctx context.Context, repo string, in IssueProjectInput) (IssueProject, error) {
+func (l *Local) CreateIssueProject(ctx context.Context, repo string, in IssueProjectInput) (ret IssueProject, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.project.create", repo, in.Name) }()
 	r, _, err := l.issueRepo(ctx, repo, access.ReadWriteAccess)
 	if err != nil {
 		return IssueProject{}, err
@@ -225,7 +229,11 @@ func (l *Local) CreateIssueProject(ctx context.Context, repo string, in IssuePro
 }
 
 // UpdateIssueProject implements IssueService.
-func (l *Local) UpdateIssueProject(ctx context.Context, repo, name string, u IssueProjectUpdate) (IssueProject, error) {
+func (l *Local) UpdateIssueProject(ctx context.Context, repo, name string, u IssueProjectUpdate) (ret IssueProject, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.project.update", repo, strings.TrimSpace(name+" "+changes(u))) }()
 	r, _, err := l.issueRepo(ctx, repo, access.ReadWriteAccess)
 	if err != nil {
 		return IssueProject{}, err
@@ -265,7 +273,11 @@ func (l *Local) UpdateIssueProject(ctx context.Context, repo, name string, u Iss
 }
 
 // DeleteIssueProject implements IssueService.
-func (l *Local) DeleteIssueProject(ctx context.Context, repo, name string) error {
+func (l *Local) DeleteIssueProject(ctx context.Context, repo, name string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "issue.project.delete", repo, name) }()
 	r, _, err := l.issueRepo(ctx, repo, access.ReadWriteAccess)
 	if err != nil {
 		return err
@@ -374,7 +386,11 @@ func checkCycle(ctx context.Context, h db.Handler, c *issue.Cycle) error {
 }
 
 // CreateIssueCycle implements IssueService.
-func (l *Local) CreateIssueCycle(ctx context.Context, repo string, in IssueCycleInput) (IssueCycle, error) {
+func (l *Local) CreateIssueCycle(ctx context.Context, repo string, in IssueCycleInput) (ret IssueCycle, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.cycle.create", repo, "cycle "+strconv.FormatInt(ret.Number, 10)) }()
 	r, _, err := l.issueRepo(ctx, repo, access.ReadWriteAccess)
 	if err != nil {
 		return IssueCycle{}, err
@@ -414,7 +430,11 @@ func (l *Local) CreateIssueCycle(ctx context.Context, repo string, in IssueCycle
 }
 
 // UpdateIssueCycle implements IssueService.
-func (l *Local) UpdateIssueCycle(ctx context.Context, repo, ref string, u IssueCycleUpdate) (IssueCycle, error) {
+func (l *Local) UpdateIssueCycle(ctx context.Context, repo, ref string, u IssueCycleUpdate) (ret IssueCycle, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.cycle.update", repo, strings.TrimSpace(ref+" "+changes(u))) }()
 	r, _, err := l.issueRepo(ctx, repo, access.ReadWriteAccess)
 	if err != nil {
 		return IssueCycle{}, err
@@ -443,7 +463,11 @@ func (l *Local) UpdateIssueCycle(ctx context.Context, repo, ref string, u IssueC
 }
 
 // DeleteIssueCycle implements IssueService.
-func (l *Local) DeleteIssueCycle(ctx context.Context, repo, ref string) error {
+func (l *Local) DeleteIssueCycle(ctx context.Context, repo, ref string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "issue.cycle.delete", repo, ref) }()
 	r, _, err := l.issueRepo(ctx, repo, access.ReadWriteAccess)
 	if err != nil {
 		return err

@@ -9,7 +9,7 @@ exec soft serve &
 ensureserverrunning SSH_PORT
 ensureserverrunning HTTP_PORT
 
-soft token create 'cli'
+soft token create --write 'cli'
 cp stdout tokenfile
 envfile SOFT_SERVE_TOKEN=tokenfile
 env SOFT_SERVE_REMOTE=http://localhost:$HTTP_PORT
@@ -47,7 +47,7 @@ stderr 'invalid access level'
 exec soft settings anon-access read-only
 
 # a non-admin gets nowhere
-usoft token create 'cli'
+usoft token create --write 'cli'
 cp stdout utokenfile
 envfile SOFT_SERVE_TOKEN=utokenfile
 ! exec soft user list

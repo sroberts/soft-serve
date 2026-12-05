@@ -13,6 +13,8 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/git-lfs-transfer/transfer"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
+	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/db"
 	"github.com/charmbracelet/soft-serve/pkg/db/models"
@@ -34,6 +36,14 @@ type lfsTransfer struct {
 }
 
 var _ transfer.Backend = &lfsTransfer{}
+
+// record adds a change made over git-lfs-transfer, which only SSH serves,
+// to the audit log.
+func record(ctx context.Context, action, repo, detail string) {
+	if be := backend.FromContext(ctx); be != nil {
+		be.RecordChangeFrom(ctx, audit.Origin{Interface: audit.SSH}, proto.UserFromContext(ctx), action, repo, detail)
+	}
+}
 
 // errInvalidOid is returned when a client sends a malformed object ID. Object
 // IDs are interpolated into storage paths, so anything outside the SHA-256
@@ -194,6 +204,7 @@ func (t *lfsTransfer) Upload(oid string, size int64, r io.Reader, _ transfer.Arg
 		_ = t.store.DeleteLFSObjectByOid(t.ctx, t.dbx, t.repo.ID(), pointer.Oid)
 		return err
 	}
+	record(t.ctx, "lfs.upload", t.repo.Name(), pointer.Oid)
 
 	return nil
 }
@@ -265,6 +276,7 @@ func (l *lfsLockBackend) Create(path string, refname string) (transfer.Lock, err
 		l.logger.Errorf("error creating lock: %v", err)
 		return nil, err
 	}
+	record(l.ctx, "lfs.lock", l.repo.Name(), path)
 
 	lock.backend = l
 
@@ -402,6 +414,7 @@ func (l *lfsLockBackend) Unlock(lock transfer.Lock) error {
 		l.logger.Error("error unlocking lock", "err", err)
 		return err
 	}
+	record(l.ctx, "lfs.unlock", l.repo.Name(), lock.Path())
 
 	return nil
 }

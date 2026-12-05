@@ -17,6 +17,7 @@ import (
 	"charm.land/log/v2"
 	gitb "github.com/charmbracelet/soft-serve/git"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/git"
@@ -223,8 +224,9 @@ func identify(r *http.Request, v *outpostVerifier) (*http.Request, error) {
 
 	var user proto.User
 	var err error
+	origin := audit.Origin{Interface: audit.HTTP}
 	if v != nil && !hasSoftServeCredentials(r) {
-		user, err = gatewayUser(r, v)
+		user, origin.Gateway, err = gatewayUser(r, v)
 	} else {
 		user, err = authenticate(r, mux.Vars(r)["repo"])
 	}
@@ -241,21 +243,23 @@ func identify(r *http.Request, v *outpostVerifier) (*http.Request, error) {
 		logger.Debug("authenticated", "username", user.Username())
 	}
 
-	return r.WithContext(proto.WithUserContext(ctx, user)), err
+	ctx = audit.WithOrigin(proto.WithUserContext(ctx, user), origin)
+	return r.WithContext(ctx), err
 }
 
 // gatewayUser is the Soft Serve user the gateway's identity token names, or
 // proto.ErrUserNotFound when there is no valid token or no such user, so the
-// caller is anonymous (see gatewayIdentity).
-func gatewayUser(r *http.Request, v *outpostVerifier) (proto.User, error) {
+// caller is anonymous (see gatewayIdentity). It also returns the verified
+// Outpost username, if any, for the audit log.
+func gatewayUser(r *http.Request, v *outpostVerifier) (proto.User, string, error) {
 	id, ok := gatewayIdentity(r, v)
 	if !ok {
-		return nil, proto.ErrUserNotFound
+		return nil, "", proto.ErrUserNotFound
 	}
 	if u := softServeUser(r.Context(), id.name); u != nil {
-		return u, nil
+		return u, id.name, nil
 	}
-	return nil, proto.ErrUserNotFound
+	return nil, id.name, proto.ErrUserNotFound
 }
 
 // badCredentials reports whether the caller sent credentials that failed.
@@ -423,6 +427,18 @@ func withAccess(v *outpostVerifier, cop *http.CrossOriginProtection, next http.H
 			return
 		}
 
+		// A read-only token never pushes or writes to LFS. This is decided
+		// before the repository is looked up, so the answer is the same
+		// whether it exists or not.
+		if proto.IsReadOnly(user) && (service == git.ReceivePackService || lfsJSON && lfsNeedsWrite(file, r.Method)) {
+			if lfsJSON {
+				renderJSON(w, http.StatusForbidden, lfs.ErrorResponse{Message: proto.ErrReadOnlyToken.Error()})
+			} else {
+				renderForbidden(w, r)
+			}
+			return
+		}
+
 		// repo is nil unless the caller may read it, so a private and a
 		// missing repository are already indistinguishable here.
 		repo, accessLevel := be.Readable(ctx, repoName, user)
@@ -447,6 +463,7 @@ func withAccess(v *outpostVerifier, cop *http.CrossOriginProtection, next http.H
 				renderInternalServerError(w, r)
 				return
 			}
+			be.RecordChange(ctx, user, "repo.create", repo.Name(), "by push")
 
 			ctx = proto.WithRepositoryContext(ctx, repo)
 			r = r.WithContext(ctx)
@@ -529,6 +546,8 @@ func serviceRpc(w http.ResponseWriter, r *http.Request) {
 			"SOFT_SERVE_USERNAME=" + user.Username(),
 		}...)
 	}
+	// The update hook records each ref a push changes, and where from.
+	cmd.Env = append(cmd.Env, audit.Environ(audit.FromContext(ctx))...)
 	if len(version) != 0 {
 		cmd.Env = append(cmd.Env, []string{
 			fmt.Sprintf("GIT_PROTOCOL=%s", version),

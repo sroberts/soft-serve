@@ -14,14 +14,14 @@ type accessTokenStore struct{}
 var _ store.AccessTokenStore = (*accessTokenStore)(nil)
 
 // CreateAccessToken implements store.AccessTokenStore.
-func (s *accessTokenStore) CreateAccessToken(ctx context.Context, h db.Handler, name string, userID int64, token string, expiresAt time.Time) (models.AccessToken, error) {
-	queryWithoutExpires := `INSERT INTO access_tokens (name, user_id, token, created_at, updated_at)
-	VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id`
-	queryWithExpires := `INSERT INTO access_tokens (name, user_id, token, expires_at, created_at, updated_at)
+func (s *accessTokenStore) CreateAccessToken(ctx context.Context, h db.Handler, name string, userID int64, token string, expiresAt time.Time, scope string) (models.AccessToken, error) {
+	queryWithoutExpires := `INSERT INTO access_tokens (name, user_id, token, scope, created_at, updated_at)
 	VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id`
+	queryWithExpires := `INSERT INTO access_tokens (name, user_id, token, scope, expires_at, created_at, updated_at)
+	VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id`
 
 	query := queryWithoutExpires
-	values := []interface{}{name, userID, token}
+	values := []interface{}{name, userID, token, scope}
 	if !expiresAt.IsZero() {
 		query = queryWithExpires
 		values = append(values, expiresAt.UTC())

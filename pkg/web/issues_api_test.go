@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
 )
 
@@ -99,6 +100,7 @@ func TestAPIIssues(t *testing.T) {
 
 func TestMCPIssues(t *testing.T) {
 	f := newViewFixture(t)
+	config.FromContext(f.ctx).HTTP.MCPWrites = true
 	call := func(auth, name, args string) (bool, map[string]any, string) {
 		t.Helper()
 		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":` + args + `}}`

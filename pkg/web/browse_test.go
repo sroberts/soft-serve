@@ -111,7 +111,7 @@ func newViewFixture(t *testing.T) *viewFixture {
 	is.NoErr(err)
 	_, err = be.CreateUser(ctx, "stranger", proto.UserOptions{})
 	is.NoErr(err)
-	tok, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour))
+	tok, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour), true)
 	is.NoErr(err)
 
 	pushFiles(t, filepath.Join(config.FromContext(ctx).DataPath, "repos", "group/open.git"), map[string]string{
@@ -691,9 +691,19 @@ func TestMCP(t *testing.T) {
 	t.Setenv("OUTPOST_STORAGE_DIR", t.TempDir()) // behind Outpost: Host isn't localhost
 	f.handler = newRouter(f.ctx, f.outpost.verifier())
 
+	// With the default config, nothing that changes anything is offered.
 	_, out := call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
 	tools, _ := out["result"].(map[string]any)["tools"].([]any)
-	is.Equal(len(tools), 16+len(issueToolNames))
+	is.Equal(len(tools), 16+len(issueReadToolNames))
+	for _, tl := range tools {
+		ann := tl.(map[string]any)["annotations"].(map[string]any)
+		is.Equal(ann["readOnlyHint"], true)
+	}
+
+	config.FromContext(f.ctx).HTTP.MCPWrites = true
+	_, out = call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+	tools, _ = out["result"].(map[string]any)["tools"].([]any)
+	is.Equal(len(tools), 16+len(issueReadToolNames)+len(issueWriteToolNames))
 	// Only the issue tools that change something are marked so; deleting
 	// is the one destructive tool.
 	writes := map[string]bool{

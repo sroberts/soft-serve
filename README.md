@@ -563,17 +563,25 @@ Soft Serve doesn't allow duplicate SSH public keys for users. A public key can b
 
 You can generate user access tokens through the SSH command line interface. Access tokens can have an optional expiration date. Use your access token as the basic auth user to access your Soft Serve repos through HTTP.
 
+A token is read-only unless you create it with `--write`: it can clone,
+fetch and read through the API, MCP and the web view, but every change made
+with it (a push, a REST call that isn't a read, a form on the web view, an
+MCP tool that writes) is refused with 403. Give it write access when it needs
+to change things. Tokens created before read-only tokens existed keep the
+full access they had.
+
 ```sh
-# Create a user token
+# Create a read-only token
 ssh -p 23231 localhost token create 'my new token'
 ss_1234abc56789012345678901234de246d798fghi
 
-# Or with an expiry date
-ssh -p 23231 localhost token create --expires-in 1y 'my other token'
+# Or one that can push and change things, with an expiry date
+ssh -p 23231 localhost token create --write --expires-in 1y 'my other token'
 ss_98fghi1234abc56789012345678901234de246d7
 ```
 
-Now you can access to repos that require `read-write` access.
+With a token that has write access, you can push to repos you have
+`read-write` access to.
 
 ```sh
 git clone http://ss_98fghi1234abc56789012345678901234de246d7@localhost:23232/my-private-repo.git my-private-repo
@@ -653,7 +661,7 @@ with an access token (see [From Your Own Machine](#from-your-own-machine)):
 soft info
 soft pubkey add "$(cat ~/.ssh/id_ed25519.pub)"
 soft pubkey remove SHA256:...   # a key or its fingerprint
-soft token create --expires-in 90d ci
+soft token create --write --expires-in 90d ci
 soft token list
 soft set-username yolo
 ```
@@ -711,7 +719,7 @@ the ones above, and the server applies the same permissions.
 
 ```sh
 export SOFT_SERVE_REMOTE=http://localhost:23232
-export SOFT_SERVE_TOKEN=$(ssh -p 23231 localhost token create laptop)
+export SOFT_SERVE_TOKEN=$(ssh -p 23231 localhost token create --write laptop)
 
 soft repo list
 soft repo create icecream -d 'Scoops'
@@ -1040,12 +1048,13 @@ exactly what the caller may read and allowing what they may change:
     with groups separated by `;`.
   - **Your account** (`/-/me`): your user, SSH keys, access tokens (never
     the tokens themselves) and the repositories you can push to. Add and
-    remove keys, create and delete tokens (a new token is shown once), and
+    remove keys, create and delete tokens (a new token is shown once, and
+    is read-only unless you give it write access), and
     change your username. Behind Outpost, where your web sign-in is matched
     to your username, renaming is left to SSH or `soft set-username`.
   - **Admin** (`/-/admin`, server admins only): create, rename and delete
-    users, manage their keys and admin rights, and change the server
-    settings.
+    users, manage their keys and admin rights, change the server
+    settings, and read the [audit log](#the-audit-log).
 - **A REST API** under `/v1`, described by `/v1/openapi.json`. Repository
   names can contain slashes, so the name and the action are separated by
   `/-/`:
@@ -1091,6 +1100,7 @@ exactly what the caller may read and allowing what they may change:
   ```sh
   curl -H "$auth" -d "{\"key\":\"$(cat ~/.ssh/id_ed25519.pub)\"}" http://localhost:23232/v1/me/keys
   curl -H "$auth" -d '{"name":"ci","expires_at":"2027-01-01T00:00:00Z"}' http://localhost:23232/v1/me/tokens
+  curl -H "$auth" -d '{"name":"deploy","write":true}' http://localhost:23232/v1/me/tokens
   curl -H "$auth" -X DELETE http://localhost:23232/v1/me/tokens/3
   curl -H "$auth" -X PATCH -d '{"username":"yolo"}' http://localhost:23232/v1/me
   ```
@@ -1103,6 +1113,7 @@ exactly what the caller may read and allowing what they may change:
   curl -H "$auth" -d '{"username":"beatrice","keys":["ssh-ed25519 AAAA..."]}' http://localhost:23232/v1/users
   curl -H "$auth" -X PATCH -d '{"admin":true}' http://localhost:23232/v1/users/beatrice
   curl -H "$auth" -X PATCH -d '{"anon_access":"no-access"}' http://localhost:23232/v1/settings
+  curl -H "$auth" "http://localhost:23232/v1/audit?page=1&per_page=50"
   ```
 
 - **Issues** at `/v1/issues` (across repositories; `?assignee=me` for yours),
@@ -1121,12 +1132,22 @@ exactly what the caller may read and allowing what they may change:
   author), read a README, list a directory, find files by name, read and
   blame a file, get a commit's diff and signature, compare two refs, search
   the files, get a repository's stats, say who you are (`whoami`), and (for
-  admins) list collaborators. Its issue tools read and write as you:
+  admins) list collaborators. Its issue tools read as you:
   `list_issues`, `get_issue`, `get_issue_tracker`, `list_issue_labels`,
-  `create_issue`, `update_issue`, `comment_on_issue`, `edit_issue_comment`,
-  `create_issue_label`, `list_issue_projects`, `create_issue_project`,
-  `update_issue_project`, `list_issue_cycles`, `create_issue_cycle`,
-  `update_issue_cycle` and `delete_issue` (the one marked destructive). A request that reaches `/mcp` over loopback
+  `list_issue_projects` and `list_issue_cycles`.
+
+  The tools that change things are **off by default**, so connecting an
+  agent can't change anything until an admin allows it. Turn them on with
+  `mcp_writes: true` under `http:` in the config, or
+  `SOFT_SERVE_HTTP_MCP_WRITES=true`. Then MCP also offers `create_issue`,
+  `update_issue`, `comment_on_issue`, `edit_issue_comment`,
+  `create_issue_label`, `create_issue_project`, `update_issue_project`,
+  `create_issue_cycle`, `update_issue_cycle` and `delete_issue` (the one
+  marked destructive). They act with the caller's access, every change is
+  in the [audit log](#the-audit-log), and a caller using a read-only access
+  token never gets them.
+
+  A request that reaches `/mcp` over loopback
   must be addressed to `localhost`, to the host of
   `SOFT_SERVE_HTTP_PUBLIC_URL`, or come through Outpost's login gateway;
   anything else is refused, as a guard against DNS rebinding. Behind a
@@ -1148,6 +1169,27 @@ Behind the gateway the pages also wear the operator's Outpost theme: they
 link `/.outpost/theme.css` and take their colours, fonts and corners from it,
 light or dark as the theme says, with Soft Serve's own look as the fallback.
 The SSH TUI keeps its own colours.
+
+## The Audit Log
+
+Every change to the server is recorded: who made it (the Soft Serve user,
+or anonymous, and the Outpost login when it came through Outpost's
+gateway), the interface it came through (`web`, `rest`, `mcp`, `ssh`, or
+`http` for git over HTTP), what was done to what (`repo.create icecream`,
+`issue.update icecream#12`, `ref.update` for each ref a push moves,
+`webhook.create`, `user.delete`, `settings.update` and so on), and when.
+Secrets such as webhook secrets, token values and credentials in URLs are
+never recorded.
+
+Server admins read it on the web view at `/-/admin/audit`, or through the
+REST API:
+
+```sh
+curl -H "Authorization: Token $TOKEN" "http://localhost:23232/v1/audit?page=2&per_page=100"
+```
+
+The log is kept in the server's database, and entries outlive the users
+who made them.
 
 ## The Soft Serve TUI
 

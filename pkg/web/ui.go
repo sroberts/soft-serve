@@ -22,9 +22,11 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/issue"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
+	"github.com/charmbracelet/soft-serve/pkg/proto"
 	"github.com/charmbracelet/soft-serve/pkg/utils"
 	"github.com/dustin/go-humanize"
 )
@@ -222,6 +224,11 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Soft Serve" charset="UTF-8", Token`)
 		h.renderError(w, r, nil, http.StatusUnauthorized, "Those credentials aren't valid.")
+		return
+	}
+	r = r.WithContext(audit.WithOrigin(r.Context(), audit.Origin{Interface: audit.Web, Gateway: c.outpostUser}))
+	if post && proto.IsReadOnly(c.user) {
+		h.renderError(w, r, nil, http.StatusForbidden, "You signed in with a read-only access token, which can't change anything. Use a token with write access.")
 		return
 	}
 	b := newCallerBrowser(r, c, h.verifier)
