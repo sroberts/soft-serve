@@ -662,6 +662,13 @@ func (l *Local) branchOf(ctx context.Context, r proto.Repository, branch string)
 	if branch == "" {
 		return "", Invalid("name a branch")
 	}
+	// Only names git itself would give a branch: nothing that could reach
+	// outside refs/heads or be read as an option or a revision.
+	if strings.HasPrefix(branch, "-") || strings.HasPrefix(branch, "/") || strings.HasSuffix(branch, "/") ||
+		strings.Contains(branch, "..") || strings.Contains(branch, "//") || strings.ContainsAny(branch, " ~^:?*[\\\x7f") ||
+		strings.ContainsFunc(branch, func(c rune) bool { return c < 0x20 }) {
+		return "", Invalid("there's no branch named %q", branch)
+	}
 	sha, err := l.be.BranchSHA(ctx, r, branch)
 	if errors.Is(err, backend.ErrNoBranch) {
 		return "", Invalid("there's no branch named %q", branch)

@@ -106,6 +106,11 @@ func TestPullsAccess(t *testing.T) {
 		t.Errorf("anonymous lists a private repository's: %v", err)
 	}
 
+	for _, bad := range []string{"../tags/x", "-x", "main^", "feature:main", "nope"} {
+		if _, err := f.as(f.writer).OpenPull(ctx, "secret", PullCreate{Head: bad}); !IsInvalid(err) {
+			t.Errorf("head %q: %v", bad, err)
+		}
+	}
 	p, err := f.as(f.writer).OpenPull(ctx, "secret", PullCreate{Head: "feature"})
 	if err != nil {
 		t.Fatal(err)

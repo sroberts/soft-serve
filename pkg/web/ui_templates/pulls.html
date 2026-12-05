@@ -109,9 +109,8 @@
 </header>
 <p class="pullline">
   <span class="pstate prs-{{$p.Status}}">{{pullStatusIcon $p.Status}}{{pullStatusLabel $p.Status}}</span>
-  <span><span class="who">{{if $p.Author}}{{$p.Author}}{{else}}Someone{{end}}</span>
-  {{if eq $p.Status "merged"}}{{if $p.MergedBy}}· merged by <span class="who">{{$p.MergedBy}}</span>{{end}} <span class="pref">{{$p.Head}}</span> into <span class="pref">{{$p.Base}}</span>{{with $p.MergedAt}} <time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{agoPtr .}}</time>{{end}}
-  {{else}}wants to merge {{with .Data.Compare}}{{.TotalCommits}} commit{{if ne .TotalCommits 1}}s{{end}} from {{else}}{{end}}<span class="pref">{{$p.Head}}</span> into <span class="pref">{{$p.Base}}</span>{{end}}</span>
+  {{if eq $p.Status "merged"}}<span><span class="who">{{or $p.MergedBy $p.Author "Someone"}}</span> merged <span class="pref">{{$p.Head}}</span> into <span class="pref">{{$p.Base}}</span>{{with $p.MergedAt}} <time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{agoPtr .}}</time>{{end}}</span>
+  {{else}}<span><span class="who">{{or $p.Author "Someone"}}</span> wants to merge {{with .Data.Compare}}{{.TotalCommits}} commit{{if ne .TotalCommits 1}}s{{end}} from {{end}}<span class="pref">{{$p.Head}}</span> into <span class="pref">{{$p.Base}}</span></span>{{end}}
 </p>
 <nav class="viewnav" aria-label="Pull request">
   <a href="{{.Data.ConversationURL}}"{{if eq .Data.Tab "conversation"}} aria-current="page"{{end}}>{{icon "comment"}}Conversation</a>
@@ -233,7 +232,7 @@
 {{define "mergebox"}}{{/* . is the page; the request is open or a draft */}}{{$p := .Data.Pull}}{{$m := $p.Mergeability}}{{$repo := .Repo.Name}}
 <section class="mergebox ms-{{$m.State}}{{if $m.CanMerge}} ready{{end}}" aria-labelledby="mergehead">
   <h2 id="mergehead">{{if $m.CanMerge}}{{icon "merge"}}Ready to merge{{else if eq $m.State "conflicts"}}{{icon "alert"}}The branches conflict{{else if eq $m.State "up_to_date"}}{{icon "done"}}Nothing left to merge{{else if eq $m.State "missing_branch"}}{{icon "alert"}}A branch is gone{{else if eq $m.State "clean"}}{{icon "merge"}}No conflicts with {{$p.Base}}{{else}}{{icon "alert"}}Can't tell whether it merges{{end}}</h2>
-  {{if $m.Conflicts}}<p class="note">In {{range $i, $f := $m.Conflicts}}{{if $i}}, {{end}}<code>{{$f}}</code>{{end}}. Merge <code>{{$p.Base}}</code> into <code>{{$p.Head}}</code> and push, then come back.</p>{{end}}
+  {{if $m.Conflicts}}<p class="note">In {{range $i, $f := $m.Conflicts}}{{if $i}}, {{end}}<code>{{$f}}</code>{{end}}.</p>{{end}}
   {{if and $m.Blockers (not $m.CanMerge)}}<ul class="blockers">{{range $m.Blockers}}<li>{{.}}</li>{{end}}</ul>{{end}}
   {{template "formerror" .Data.MergeErr}}
   {{if $m.CanMerge}}
@@ -259,7 +258,7 @@
   {{if $v.Path}}<span class="grow"></span><span class="muted">Only <code>{{$v.Path}}</code> · <a href="{{$v.AllFilesURL}}">All files</a></span>{{end}}
 </nav>
 {{if $d.Outdated}}<p class="note">{{$d.Outdated}} comment{{if ne $d.Outdated 1}}s are{{else}} is{{end}} on lines that have changed since; {{if eq $d.Outdated 1}}it's{{else}}they're{{end}} in the <a href="{{$d.ConversationURL}}">conversation</a>.</p>{{end}}
-{{if $d.CanComment}}{{if and (ne $p.Status "merged") (ne $p.Status "closed")}}<p class="note finehint">Select a line number to comment on that line.</p>{{end}}{{end}}
+{{if $d.CanComment}}{{if and (ne $p.Status "merged") (ne $p.Status "closed")}}<p class="note">Select a line number to comment on that line.</p>{{end}}{{end}}
 {{if $v.Files}}
 <table class="changes">
   <tbody>
