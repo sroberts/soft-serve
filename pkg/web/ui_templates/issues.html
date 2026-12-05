@@ -99,7 +99,7 @@
   <span class="imeta">
     {{$colors := .Colors}}{{range $i.Labels}}<span class="ilabel">{{dotFor $colors .}}{{.}}</span>{{end}}
     {{if .Global}}<span class="irepo">{{$i.Repo}}</span>{{end}}
-    {{if $i.CommentCount}}<span class="icount" title="{{$i.CommentCount}} comments"><svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H6l-2.5 2v-2h0a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>{{$i.CommentCount}}<span class="visually-hidden"> comments</span></span>{{end}}
+    {{if $i.CommentCount}}<span class="icount" title="{{$i.CommentCount}} comments">{{icon "comment"}}{{$i.CommentCount}}<span class="visually-hidden"> comments</span></span>{{end}}
     {{if showWho $i.Assignee .Viewer .Solo}}<span class="iassignee" title="Assigned to {{$i.Assignee}}">{{$i.Assignee}}</span>{{end}}
     <time datetime="{{$i.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}" title="Updated {{$i.UpdatedAt.Format "2 Jan 2006 15:04 MST"}}">{{ago $i.UpdatedAt}}</time>
   </span>

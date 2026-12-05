@@ -93,7 +93,8 @@ func TestOutpostThemeTokens(t *testing.T) {
 	for _, k := range strings.Fields(`bg surface surface-raised rule text text-press text-dim field-edge
 		accent on-accent focus focus-core danger danger-plate on-danger danger-ink ok warn
 		font-sans font-mono radius radius-pill
-		text-base text-sm text-lg text-xl text-2xl text-ratio leading weight-strong space control-height density`) {
+		text-base text-sm text-lg text-xl text-2xl text-ratio leading weight-strong space control-height density
+		border-width shadow-1 shadow-2 overlay focus-width focus-offset duration-fast duration ease icon-size icon-stroke icon-join icon-cap`) {
 		known[k] = true
 	}
 	uses := regexp.MustCompile(`var\(--op-([a-z-]+)\s*([,)])`).FindAllStringSubmatch(raw, -1)
