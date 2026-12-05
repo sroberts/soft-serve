@@ -2,13 +2,15 @@
 {{if .Repo}}{{template "repohead" .}}{{end}}
 {{with .Data}}{{$colors := labelColors .Labels}}{{$d := .}}
 <section class="issues">
-  {{if not .Global}}{{template "issuesnav" (issuesNav $.Repo.Name "issues")}}{{end}}
+  {{if .Global}}
   <div class="issuebar">
-    {{if .Global}}<h1>{{$.Title}}</h1>{{else}}<h1 class="visually-hidden">{{$.Repo.Name}}: issues</h1>{{end}}
+    <h1>{{$.Title}}</h1>
     <nav class="subnav scopes" aria-label="Which issues">{{range .Scopes}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
-    <span class="grow"></span>
-    {{if .CanWrite}}<a class="button" href="{{repoURL $.Repo.Name "issues/new" "" ""}}">{{icon "plus"}}New issue</a>{{end}}
   </div>
+  {{else}}
+  {{template "issuesnav" (viewRow $.Repo.Name "issues" .Scopes .NewURL)}}
+  <h1 class="visually-hidden">{{$.Repo.Name}}: issues</h1>
+  {{end}}
   {{template "issuefilters" (filterArgs $d $.SoftServe $.Solo)}}
 
   {{if .Groups}}
@@ -107,7 +109,7 @@
 {{define "issue"}}{{template "head" .}}
 {{template "repohead" .}}
 {{with .Data}}{{$i := .Issue}}{{$repo := $.Repo.Name}}{{$colors := labelColors .Labels}}{{$d := .}}
-<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $repo "issues" "" ""}}">Issues</a><span class="sep" aria-hidden="true">/</span>{{with $i.Parent}}<a class="crumbid" href="{{idURL $repo .}}">{{.}}</a><span class="sep" aria-hidden="true">/</span>{{end}}<span class="crumbid" aria-current="page">{{$i.ID}}</span></nav>
+<nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $repo "issues" "" ""}}">Issues</a><span class="sep" aria-hidden="true">/</span>{{with $i.Parent}}<a class="crumbid" href="{{idURL $repo .}}"{{with $d.ParentTitle}} title="{{.}}"{{end}}>{{.}}</a><span class="sep" aria-hidden="true">/</span>{{end}}<span class="crumbid" aria-current="page">{{$i.ID}}</span></nav>
 <header class="issuehead">
   <h1>{{$i.Title}}</h1>
   {{if .CanWrite}}<a class="button secondary" href="{{issueURL $repo $i.Number "edit"}}">Edit</a>{{end}}
@@ -117,9 +119,10 @@
     <dl class="iprops">
       <dt>Status</dt><dd>{{if .CanWrite}}{{template "qstatus" (qWide $i.Issue .Back)}}{{else}}{{statusIcon $i.Status}} {{statusLabel $i.Status}}{{end}}</dd>
       <dt>Priority</dt><dd>{{if .CanWrite}}{{template "qpriority" (qWide $i.Issue .Back)}}{{else}}{{priorityIcon $i.Priority}} {{priorityLabel $i.Priority}}{{end}}</dd>
-      {{if or (not $.Solo) (and $i.Assignee (ne $i.Assignee $.SoftServe))}}<dt>Assignee</dt><dd>{{if $i.Assignee}}{{$i.Assignee}}{{else}}<span class="muted">Nobody</span>{{end}}</dd>{{end}}
-      <dt>Labels</dt><dd>{{range $i.Labels}}<span class="ilabel">{{dotFor $colors .}}{{.}}</span>{{else}}<span class="muted">None</span>{{end}}</dd>
-      {{with $i.Parent}}<dt>Part of</dt><dd><a href="{{idURL $repo .}}">{{.}}</a></dd>{{end}}
+      {{if or (not $.Solo) (and $i.Assignee (ne $i.Assignee $.SoftServe))}}<dt>Assignee</dt><dd>{{if and .CanWrite (not $.Solo)}}{{template "qassignee" .}}{{else if $i.Assignee}}{{$i.Assignee}}{{else}}<span class="muted">Nobody</span>{{end}}</dd>{{end}}
+      <dt>Labels</dt><dd>{{if .CanWrite}}{{template "qlabels" .}}{{else}}{{range $i.Labels}}<span class="ilabel">{{dotFor $colors .}}{{.}}</span>{{else}}<span class="muted">None</span>{{end}}{{end}}</dd>
+      {{if .CanWrite}}<dt>Part of</dt><dd class="qprop">{{template "qparent" .}}{{with $i.Parent}}<a class="qopen" href="{{idURL $repo .}}">View<span class="visually-hidden"> {{.}}</span></a>{{end}}</dd>
+      {{else}}{{with $i.Parent}}<dt>Part of</dt><dd><a class="crumbid" href="{{idURL $repo .}}">{{.}}</a></dd>{{end}}{{end}}
       {{if and .CanWrite .Projects}}<dt>Project</dt><dd class="qprop">{{template "qproject" .}}{{with $i.Project}}<a class="qopen" href="{{projectNameURL $repo .}}">View<span class="visually-hidden"> project {{.}}</span></a>{{end}}</dd>
       {{else}}{{with $i.Project}}<dt>Project</dt><dd><a href="{{projectNameURL $repo .}}">{{.}}</a></dd>{{end}}{{end}}
       {{if and .CanWrite .Cycles}}<dt>Cycle</dt><dd class="qprop">{{template "qcycle" .}}{{with $i.Cycle}}<a class="qopen" href="{{cycleURL $repo .}}">View<span class="visually-hidden"> cycle {{.}}</span></a>{{end}}</dd>
@@ -127,14 +130,6 @@
       <dt>Opened</dt><dd><time datetime="{{$i.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}" title="{{$i.CreatedAt.Format "2 Jan 2006 15:04 MST"}}">{{ago $i.CreatedAt}}</time>{{if showWho $i.Creator $.SoftServe $.Solo}} by {{$i.Creator}}{{end}}</dd>
     </dl>
     {{if .CanWrite}}
-    <details class="editprops"{{if .Err}} open{{end}}>
-      <summary>{{icon "chevron"}}Labels and more</summary>
-      {{template "formerror" .Err}}
-      <form class="manage" method="post" action="{{issueURL $repo $i.Number}}">
-        {{template "issuemoreprops" .}}
-        <div class="actions"><button type="submit">Save</button></div>
-      </form>
-    </details>
     <p class="idelete"><a class="danger delete" href="{{issueURL $repo $i.Number "delete"}}">Delete issue…</a></p>
     {{end}}
   </aside>
@@ -193,6 +188,7 @@
       {{else if not $.SoftServe}}<p class="note">Sign in with write access to comment.</p>{{end}}
     </section>
 
+    {{if .CanWrite}}<p class="idelete idelete-end"><a class="danger delete" href="{{issueURL $repo $i.Number "delete"}}">Delete issue…</a></p>{{end}}
     {{template "shortcuts"}}
   </div>
 </div>
@@ -342,17 +338,21 @@
 {{template "shortcuts"}}
 {{template "foot" .}}{{end}}
 
-{{define "issuesnav"}}{{/* . is issuesNavArgs */}}
-<nav class="viewnav" aria-label="Issue views">
-  <a href="{{repoURL .Repo "issues" "" ""}}"{{if eq .Current "issues"}} aria-current="page"{{end}}>{{icon "issue"}}Issues</a>
-  <a href="{{repoURL .Repo "issues/board" "" ""}}"{{if eq .Current "board"}} aria-current="page"{{end}}>{{icon "board"}}Board</a>
-  <a href="{{repoURL .Repo "issues/projects" "" ""}}"{{if eq .Current "projects"}} aria-current="page"{{end}}>{{icon "project"}}Projects</a>
-  <a href="{{repoURL .Repo "issues/cycles" "" ""}}"{{if eq .Current "cycles"}} aria-current="page"{{end}}>{{icon "cycle"}}Cycles</a>
-</nav>
+{{define "issuesnav"}}{{/* . is issuesNavArgs: the views, and on the list its scopes, and the New issue button, in one row */}}
+<div class="viewrow">
+  <nav class="viewnav" aria-label="Issue views">
+    <a href="{{repoURL .Repo "issues" "" ""}}"{{if eq .Current "issues"}} aria-current="page"{{end}}>{{icon "issue"}}Issues</a>
+    <a href="{{repoURL .Repo "issues/board" "" ""}}"{{if eq .Current "board"}} aria-current="page"{{end}}>{{icon "board"}}Board</a>
+    <a href="{{repoURL .Repo "issues/projects" "" ""}}"{{if eq .Current "projects"}} aria-current="page"{{end}}>{{icon "project"}}Projects</a>
+    <a href="{{repoURL .Repo "issues/cycles" "" ""}}"{{if eq .Current "cycles"}} aria-current="page"{{end}}>{{icon "cycle"}}Cycles</a>
+  </nav>
+  {{with .Scopes}}<nav class="subnav scopes" aria-label="Which issues">{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+  {{with .New}}<span class="grow"></span><a class="button newissue" href="{{.}}">{{icon "plus"}}<span class="btnlabel">New issue</span></a>{{end}}
+</div>
 {{end}}
 
 {{define "progress"}}{{/* . is an ops.IssueProgress */}}
-<span class="progress"><progress value="{{.Completed}}" max="{{if .Total}}{{.Total}}{{else}}1{{end}}" aria-hidden="true"></progress><span>{{.Completed}} of {{.Total}} done{{if .Total}} · {{.Percent}}%{{end}}</span></span>
+{{if .Total}}<span class="progress"><progress value="{{.Completed}}" max="{{.Total}}" aria-hidden="true"></progress><span>{{.Completed}} of {{.Total}} done · {{.Percent}}%</span></span>{{else}}<span class="progress noissues">No issues yet</span>{{end}}
 {{end}}
 
 {{define "projects"}}{{template "head" .}}
@@ -365,7 +365,7 @@
   {{range .Projects}}<li>
     <div class="projmain">
       <a class="projname" href="{{projectURL $.Repo.Name .ID}}">{{.Name}}</a>
-      <p class="meta"><span class="pstatus ps-{{.Status}}">{{projectStatus .Status}}</span>{{if showWho .Lead $.SoftServe $.Solo}} · led by {{.Lead}}{{end}}{{with .TargetDate}} · due <span class="date">{{.}}</span>{{end}}</p>
+      <p class="meta"><span class="pstatus ps-{{.Status}}">{{projectStatus .Status}}</span>{{if showWho .Lead $.SoftServe $.Solo}} · led by {{.Lead}}{{end}}{{with .TargetDate}} · due {{dateText .}}{{end}}</p>
     </div>
     {{template "progress" .Progress}}
   </li>{{end}}
@@ -401,6 +401,7 @@
 {{define "project"}}{{template "head" .}}
 {{template "repohead" .}}
 {{with .Data}}{{$colors := labelColors .Labels}}{{$pr := .Project}}
+{{template "issuesnav" (issuesNav $.Repo.Name "projects")}}
 <nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $.Repo.Name "issues/projects" "" ""}}">Projects</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">{{$pr.Name}}</span></nav>
 <header class="issuehead">
   <h1>{{$pr.Name}}</h1>
@@ -411,8 +412,8 @@
     <dl class="iprops">
       <dt>Status</dt><dd><span class="pstatus ps-{{$pr.Status}}">{{projectStatus $pr.Status}}</span></dd>
       {{if or (not $.Solo) (showWho $pr.Lead $.SoftServe $.Solo)}}<dt>Lead</dt><dd>{{if $pr.Lead}}{{$pr.Lead}}{{else}}<span class="muted">Nobody</span>{{end}}</dd>{{end}}
-      <dt>Start</dt><dd>{{if $pr.StartDate}}<span class="date">{{$pr.StartDate}}</span>{{else}}<span class="muted">Not set</span>{{end}}</dd>
-      <dt>Target</dt><dd>{{if $pr.TargetDate}}<span class="date">{{$pr.TargetDate}}</span>{{else}}<span class="muted">Not set</span>{{end}}</dd>
+      <dt>Start</dt><dd>{{if $pr.StartDate}}{{dateText $pr.StartDate}}{{else}}<span class="muted">Not set</span>{{end}}</dd>
+      <dt>Target</dt><dd>{{if $pr.TargetDate}}{{dateText $pr.TargetDate}}{{else}}<span class="muted">Not set</span>{{end}}</dd>
       <dt>Progress</dt><dd>{{template "progress" $pr.Progress}}</dd>
     </dl>
     {{if .CanWrite}}
@@ -445,7 +446,7 @@
   {{range .Cycles}}<li>
     <div class="projmain">
       <a class="projname" href="{{cycleURL $.Repo.Name .Number}}">Cycle {{.Number}}{{with .Name}}: {{.}}{{end}}</a>
-      <p class="meta"><span class="date">{{.StartDate}}</span> to <span class="date">{{.EndDate}}</span>{{if .Current}} <span class="badge current">Current</span>{{end}}</p>
+      <p class="meta">{{dateText .StartDate}} to {{dateText .EndDate}}{{if .Current}} <span class="badge current">Current</span> <span class="daysleft">{{daysLeft .EndDate}}</span>{{end}}</p>
     </div>
     {{template "progress" .Progress}}
   </li>{{end}}
@@ -473,6 +474,7 @@
 {{define "cycle"}}{{template "head" .}}
 {{template "repohead" .}}
 {{with .Data}}{{$colors := labelColors .Labels}}{{$c := .Cycle}}
+{{template "issuesnav" (issuesNav $.Repo.Name "cycles")}}
 <nav class="pathbar ipath" aria-label="Breadcrumb"><a href="{{repoURL $.Repo.Name "issues/cycles" "" ""}}">Cycles</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Cycle {{$c.Number}}</span></nav>
 <header class="issuehead">
   <h1>Cycle {{$c.Number}}{{with $c.Name}}: {{.}}{{end}}{{if $c.Current}} <span class="badge current">Current</span>{{end}}</h1>
@@ -481,7 +483,8 @@
 <div class="issuepage">
   <aside class="issueside" aria-label="Cycle">
     <dl class="iprops">
-      <dt>Dates</dt><dd><span class="date">{{$c.StartDate}}</span> to <span class="date">{{$c.EndDate}}</span></dd>
+      <dt>Dates</dt><dd><span>{{dateText $c.StartDate}} to {{dateText $c.EndDate}}</span></dd>
+      {{if $c.Current}}{{with daysLeft $c.EndDate}}<dt>Left</dt><dd class="daysleft">{{.}}</dd>{{end}}{{end}}
       <dt>Progress</dt><dd>{{template "progress" $c.Progress}}</dd>
     </dl>
     {{if .CanWrite}}
@@ -521,7 +524,7 @@
   <summary class="istat" title="Status: {{statusLabel .Issue.Status}}. Change it"><span class="visually-hidden">{{.Issue.ID}} status: </span>{{statusIcon .Issue.Status}}{{if .Wide}}<span>{{statusLabel .Issue.Status}}</span>{{else}}<span class="visually-hidden">{{statusLabel .Issue.Status}}</span>{{end}}<span class="visually-hidden">. Change it</span></summary>
   <form class="qlist" method="post" action="{{issueURL .Issue.Repo .Issue.Number "quick"}}">
     <input type="hidden" name="back" value="{{.Back}}">
-    {{$cur := .Issue.Status}}{{range $n, $s := .Statuses}}<button type="submit" class="qitem" name="status" value="{{$s}}"{{if eq $s $cur}} aria-current="true"{{end}}>{{statusIcon $s}}<span>{{statusLabel $s}}</span><kbd class="qkey" aria-hidden="true">{{inc $n}}</kbd></button>{{end}}
+    {{$cur := .Issue.Status}}{{range $n, $s := .Statuses}}<button type="submit" class="qitem" name="status" value="{{$s}}"{{if eq $s $cur}} aria-current="true"{{end}}>{{statusIcon $s}}<span>{{statusLabel $s}}</span><kbd class="qkey" aria-hidden="true">{{$n}}</kbd></button>{{end}}
   </form>
 </details>
 {{end}}
@@ -548,6 +551,52 @@
 </details>
 {{end}}
 
+{{define "qlabels"}}{{/* . is the issue page's data: several labels at once, so boxes to tick */}}{{$i := .Issue}}{{$colors := labelColors .Labels}}
+<details class="qmenu wide qlabels">
+  <summary class="ilabels" title="Labels: {{if $i.Labels}}{{range $n, $l := $i.Labels}}{{if $n}}, {{end}}{{$l}}{{end}}{{else}}none{{end}}. Change them"><span class="visually-hidden">{{$i.ID}} labels: </span>{{range $i.Labels}}<span class="ilabel">{{dotFor $colors .}}{{.}}</span>{{else}}<span class="muted">None</span>{{end}}<span class="visually-hidden">. Change them</span></summary>
+  <form class="qlist qchecks" method="post" action="{{issueURL $i.Repo $i.Number "quick"}}">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <input type="hidden" name="labels_set" value="1">
+    {{if .Labels}}<fieldset><legend class="visually-hidden">Labels on {{$i.ID}}</legend>
+      {{range .Labels}}<label class="qitem qcheck"><input type="checkbox" name="labels" value="{{.Name}}"{{if hasLabel $i.Labels .Name}} checked{{end}}>{{labelDot .Color}}<span>{{.Name}}</span></label>{{end}}
+    </fieldset>{{end}}
+    <div class="qnew">
+      <label><span class="visually-hidden">New label</span><input type="text" name="new_label" placeholder="New label" maxlength="50" autocomplete="off" enterkeyhint="done"></label>
+      <button type="submit" class="secondary qapply">Save</button>
+    </div>
+  </form>
+</details>
+{{end}}
+
+{{define "qparent"}}{{/* . is the issue page's data */}}{{$i := .Issue}}
+<details class="qmenu wide">
+  <summary class="iparent" title="Part of: {{or $i.Parent "no other issue"}}. Change it"><span class="visually-hidden">{{$i.ID}} is part of: </span>{{if $i.Parent}}<span class="crumbid">{{$i.Parent}}</span>{{with .ParentTitle}} <span class="qtitle">{{.}}</span>{{end}}{{else}}<span>None</span>{{end}}<span class="visually-hidden">. Change it</span></summary>
+  <div class="qlist qparents">
+    <form method="post" action="{{issueURL $i.Repo $i.Number "quick"}}">
+      <input type="hidden" name="back" value="{{.Back}}">
+      <button type="submit" class="qitem" name="parent" value=""{{if not $i.Parent}} aria-current="true"{{end}}><span>None</span></button>
+      {{range .Parents}}<button type="submit" class="qitem" name="parent" value="{{.ID}}"{{if eq .ID $i.Parent}} aria-current="true"{{end}}><span class="crumbid">{{.ID}}</span><span class="qtitle">{{.Title}}</span></button>{{end}}
+    </form>
+    <form class="qnew" method="post" action="{{issueURL $i.Repo $i.Number "quick"}}">
+      <input type="hidden" name="back" value="{{.Back}}">
+      <label><span class="visually-hidden">Another issue, by its identifier</span><input type="text" name="parent" placeholder="{{if .Key}}{{.Key}}{{else}}ICE{{end}}-12" required autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>
+      <button type="submit" class="secondary">Set</button>
+    </form>
+  </div>
+</details>
+{{end}}
+
+{{define "qassignee"}}{{/* . is the issue page's data */}}{{$i := .Issue}}
+<details class="qmenu wide">
+  <summary class="iassign" title="Assignee: {{or $i.Assignee "nobody"}}. Change it"><span class="visually-hidden">{{$i.ID}} assignee: </span><span>{{or $i.Assignee "Nobody"}}</span><span class="visually-hidden">. Change it</span></summary>
+  <form class="qlist" method="post" action="{{issueURL $i.Repo $i.Number "quick"}}">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <button type="submit" class="qitem" name="assignee" value=""{{if not $i.Assignee}} aria-current="true"{{end}}><span>Nobody</span></button>
+    {{range .Users}}<button type="submit" class="qitem" name="assignee" value="{{.}}"{{if eq . $i.Assignee}} aria-current="true"{{end}}><span>{{.}}</span></button>{{end}}
+  </form>
+</details>
+{{end}}
+
 {{define "qpriority"}}{{/* . is qArgs: Issue, Back, Priorities, Wide */}}
 <details class="qmenu{{if .Wide}} wide{{end}}">
   <summary class="ipri" title="Priority: {{priorityLabel .Issue.Priority}}. Change it"><span class="visually-hidden">{{.Issue.ID}} priority: </span>{{priorityIcon .Issue.Priority}}{{if .Wide}}<span>{{priorityLabel .Issue.Priority}}</span>{{else}}<span class="visually-hidden">{{priorityLabel .Issue.Priority}}</span>{{end}}<span class="visually-hidden">. Change it</span></summary>
@@ -567,10 +616,11 @@
     <dt data-needs='.issuefilter input[type="search"]'><kbd>/</kbd></dt><dd>Search</dd>
     <dt data-needs=".irow .ititle, .bcard .ititle, .projname"><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next and previous item</dd>
     <dt data-needs=".qmenu"><kbd>s</kbd> <kbd>p</kbd></dt><dd>Status and priority of the chosen issue, or this issue</dd>
-    <dt data-needs=".qmenu"><kbd>0</kbd>–<kbd>6</kbd></dt><dd>In an open menu: choose the option with that number</dd>
+    <dt data-needs=".iprops .qlabels"><kbd>l</kbd></dt><dd>On an issue: labels</dd>
+    <dt data-needs=".qmenu .qkey"><kbd>0</kbd>–<kbd>5</kbd></dt><dd>In an open status or priority menu: choose the option with that number</dd>
     <dt data-needs=".viewnav, .ipath"><kbd>g</kbd> then <kbd>i</kbd> <kbd>b</kbd> <kbd>p</kbd> <kbd>y</kbd></dt><dd>Go to issues, board, projects, cycles</dd>
     <dt data-needs=".issuehead"><kbd>e</kbd> <kbd>r</kbd></dt><dd>On an issue: edit, reply</dd>
-    <dt data-needs='details.editprops input[name="assignee"]'><kbd>a</kbd></dt><dd>On an issue: assignee</dd>
+    <dt data-needs=".iprops .iassign"><kbd>a</kbd></dt><dd>On an issue: assignee</dd>
     <dt><kbd>⌘</kbd> <kbd>Enter</kbd></dt><dd>In a form: send it (<kbd>Ctrl</kbd> <kbd>Enter</kbd> off a Mac)</dd>
     <dt><kbd>Esc</kbd></dt><dd>Close a menu</dd>
     <dt><kbd>?</kbd></dt><dd>Show these</dd>
@@ -583,7 +633,7 @@
 {{template "repohead" .}}
 {{with .Data}}{{$colors := labelColors .Labels}}{{$d := .}}
 <section class="issues">
-  {{template "issuesnav" (issuesNav $.Repo.Name "board")}}
+  {{template "issuesnav" (viewRow $.Repo.Name "board" nil .NewURL)}}
   <h1 class="visually-hidden">{{$.Repo.Name}}: board</h1>
   {{template "issuefilters" (filterArgs $d $.SoftServe $.Solo)}}
   <div class="board" role="region" aria-label="Board, one column per status" tabindex="0">

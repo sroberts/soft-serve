@@ -50,6 +50,7 @@
     {{range .Tokens}}<li>
       <div class="refmain"><span class="refname">{{.Name}}</span><p class="meta">Created {{ago .CreatedAt}} · {{if .ExpiresAt}}{{if .Expired}}expired{{else}}expires{{end}} <time datetime="{{.ExpiresAt.Format "2006-01-02T15:04:05Z07:00"}}">{{agoPtr .ExpiresAt}}</time>{{else}}never expires{{end}} · ID {{.ID}}</p></div>
       {{if .Expired}}<span class="badge bad">expired</span>{{end}}
+      <span class="badge">{{if .Write}}read &amp; write{{else}}read-only{{end}}</span>
       <a class="rowaction danger" href="/-/me/tokens/delete?id={{.ID}}" aria-label="Delete token {{.Name}}">Delete…</a>
     </li>
     {{else}}<li class="muted">No access tokens yet.</li>{{end}}
@@ -65,9 +66,12 @@
     <label class="field">Expires
       <select name="expires">{{$exp := .TokenExpiry}}{{range .Expiries}}<option value="{{.Value}}"{{if eq .Value $exp}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     </label>
+    <label class="field">Access
+      <select name="access"><option value="read"{{if not .TokenWrite}} selected{{end}}>Read-only</option><option value="write"{{if .TokenWrite}} selected{{end}}>Read &amp; write</option></select>
+    </label>
     <button type="submit">Create token</button>
   </form>
-  <p class="note small">A token works like your password for git over HTTPS, the API and these pages. It's shown once, when it's created.</p>
+  <p class="note small">A token works like your password for git over HTTPS, the API and these pages. A read-only token can clone, fetch and read, but every change made with it is refused; give it write access to push or change things. It's shown once, when it's created.</p>
 </section>
 
 <section class="manage-section">

@@ -16,7 +16,7 @@ func (f *viewFixture) adminAuth(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := f.be.CreateAccessToken(f.ctx, u, "admin", time.Now().Add(time.Hour))
+	tok, err := f.be.CreateAccessToken(f.ctx, u, "admin", time.Now().Add(time.Hour), true)
 	if err != nil {
 		t.Fatal(err)
 	}

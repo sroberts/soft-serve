@@ -54,6 +54,9 @@ var (
 	ErrCollaboratorNotFound = errors.New("collaborator not found")
 	// ErrCollaboratorExist is returned when a collaborator already exists.
 	ErrCollaboratorExist = errors.New("collaborator already exists")
+	// ErrReadOnlyToken is returned when a caller signed in with an access
+	// token that has no write scope asks to change something.
+	ErrReadOnlyToken = errors.New("this access token is read-only; create one with write access to make changes")
 	// ErrExceedsAccessLevel is returned when an action would grant or revoke
 	// access above the caller's own access level.
 	ErrExceedsAccessLevel = errors.New("cannot change access above your own access level")

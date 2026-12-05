@@ -701,6 +701,9 @@ type AccountToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	Expired   bool       `json:"expired"`
+	// Write is whether the token can change things; without it, it can
+	// only read.
+	Write bool `json:"write"`
 }
 
 // AccountRepo is a repository the user has more than read access to.
@@ -744,7 +747,7 @@ func (b *browser) account(ctx context.Context, outpostUser string) (Account, err
 	}
 	now := time.Now()
 	for _, t := range toks {
-		at := AccountToken{ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.UTC()}
+		at := AccountToken{ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.UTC(), Write: t.Write}
 		if !t.ExpiresAt.IsZero() {
 			e := t.ExpiresAt.UTC()
 			at.ExpiresAt = &e

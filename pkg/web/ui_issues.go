@@ -37,7 +37,10 @@ var issueScopes = []struct {
 	Statuses    []string
 	Closed      bool
 }{
-	{"open", "Open", nil, false},
+	// Open names its statuses, rather than leaving the closed ones out,
+	// so that a project or cycle filter (which would otherwise show every
+	// status) keeps to them too.
+	{"open", "Open", []string{issue.Backlog, issue.Todo, issue.InProgress, issue.InReview}, false},
 	{"active", "Active", []string{issue.Todo, issue.InProgress, issue.InReview}, false},
 	{"backlog", "Backlog", []string{issue.Backlog}, false},
 	{"closed", "Closed", []string{issue.Done, issue.Canceled}, false},
@@ -86,6 +89,8 @@ type issueListData struct {
 	// Board is the board view; Back is this page, for forms to return to.
 	Board bool
 	Back  string
+	// NewURL is the New issue button's link, for those who can write.
+	NewURL string
 	// Statuses are the workflow, for the menus.
 	Statuses []string
 }
@@ -231,6 +236,9 @@ func (h uiHandler) issueList(w http.ResponseWriter, r *http.Request, b *browser,
 		}
 		d.Labels, d.Key = t.Labels, t.Key
 		d.CanWrite = b.user != nil && access.ParseAccessLevel(p.Repo.Access) >= access.ReadWriteAccess
+		if d.CanWrite {
+			d.NewURL = repoURL(repo, "issues/new", "", "")
+		}
 		p.Title = "Issues · " + repo
 	} else {
 		p.Title = "My issues"
@@ -373,28 +381,31 @@ type issueData struct {
 	Description template.HTML
 	Timeline    []timelineItem
 	CanWrite    bool
-	// Labels are the repository's, for the property form.
-	Labels     []ops.IssueLabel
-	Statuses   []string
-	Priorities []string
-	// Users are suggestions for the assignee field.
+	// Labels are the repository's, for the label menu.
+	Labels []ops.IssueLabel
+	// Users are who the assignee menu offers.
 	Users []string
 	// Key is the repository's issue key, for hints.
 	Key string
-	// Projects and Cycles are the repository's, for the property form.
+	// Projects and Cycles are the repository's, for their menus.
 	Projects []ops.IssueProject
 	Cycles   []ops.IssueCycle
-	// Inline is set: status and priority have menus of their own here.
-	// Solo is set when the server has one user; MoreOpen is unused here.
-	Inline, Solo, MoreOpen bool
+	// Parents are the issues the parent menu offers: the current parent
+	// first, then open issues lately changed.
+	Parents []ops.Issue
+	// ParentTitle is the parent's title, shown beside its identifier.
+	ParentTitle string
+	// Solo is set when the server has one user.
+	Solo bool
 	// Back is the issue's page, for its menus to return to.
-	Back string
-	// Props is the property form as last submitted, and Err why it failed.
-	Props        issueProps
-	Err          string
+	Back         string
 	CommentErr   string
 	CommentDraft string
 }
+
+// parentChoices is how many open issues the parent menu lists; any other
+// can be typed.
+const parentChoices = 8
 
 // issueProps is the property form.
 type issueProps struct {
@@ -406,14 +417,6 @@ type issueProps struct {
 
 func (p issueProps) Has(label string) bool {
 	return slices.ContainsFunc(p.Labels, func(l string) bool { return strings.EqualFold(l, label) })
-}
-
-func propsOf(i ops.Issue) issueProps {
-	cycle := ""
-	if i.Cycle != 0 {
-		cycle = strconv.FormatInt(i.Cycle, 10)
-	}
-	return issueProps{Status: i.Status, Priority: i.Priority, Assignee: i.Assignee, Parent: i.Parent, Project: i.Project, Cycle: cycle, Labels: i.Labels}
 }
 
 // markdownFor renders an issue's Markdown, with relative links into the
@@ -428,6 +431,37 @@ func markdownFor(repo, src string) template.HTML {
 		}
 		return repoURL(repo, "blob", "", fp)
 	})
+}
+
+// parentOptions are the issues the parent menu offers for d: its parent,
+// then open issues lately changed, leaving out d and its sub-issues.
+func parentOptions(r *http.Request, svc ops.IssueService, repo string, d ops.IssueDetail) []ops.Issue {
+	skip := map[string]bool{d.ID: true}
+	for _, s := range d.SubIssues {
+		skip[s.ID] = true
+	}
+	var out []ops.Issue
+	if d.Parent != "" {
+		if _, n, ok := issue.ParseID(d.Parent); ok {
+			if pi, err := svc.Issue(r.Context(), repo, n); err == nil {
+				out = append(out, pi.Issue)
+				skip[pi.ID] = true
+			}
+		}
+	}
+	l, err := svc.ListIssues(r.Context(), ops.IssueQuery{Repo: repo, Sort: "updated", Limit: parentChoices + len(skip)})
+	if err != nil {
+		return out
+	}
+	for _, i := range l.Issues {
+		if len(out) >= parentChoices+1 {
+			break
+		}
+		if !skip[i.ID] {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // issueDetail loads an issue for its page.
@@ -448,15 +482,19 @@ func (h uiHandler) issueDetail(r *http.Request, b *browser, p page, n int64) (*i
 		CanWrite:    b.user != nil && level >= access.ReadWriteAccess,
 		Labels:      t.Labels,
 		Key:         t.Key,
-		Statuses:    issue.Statuses,
-		Priorities:  issue.PriorityNames,
-		Props:       propsOf(d.Issue),
-		Inline:      true,
 		Solo:        b.solo(r),
 		Back:        issueURL(p.Repo.Name, d.Number),
 	}
 	out.Projects, _ = svc.IssueProjects(r.Context(), p.Repo.Name)
 	out.Cycles, _ = svc.IssueCycles(r.Context(), p.Repo.Name)
+	if _, pn, ok := issue.ParseID(d.Parent); ok {
+		if pi, err := svc.Issue(r.Context(), p.Repo.Name, pn); err == nil {
+			out.ParentTitle = pi.Title
+		}
+	}
+	if out.CanWrite {
+		out.Parents = parentOptions(r, svc, p.Repo.Name, d)
+	}
 	for i := range d.Activity {
 		e := &d.Activity[i]
 		if e.Kind == issue.EventCreated {
@@ -498,12 +536,13 @@ func (h uiHandler) issueDetail(r *http.Request, b *browser, p page, n int64) (*i
 	return out, nil
 }
 
-// issuePage shows an issue, and saves its property form.
+// issuePage shows an issue. Its properties change through its menus, which
+// post to /quick.
 func (h uiHandler) issuePage(w http.ResponseWriter, r *http.Request, b *browser, p page, n int64) {
 	p.Script = true
 	p.Solo = b.solo(r)
 	if r.Method == http.MethodPost {
-		h.issueSaveProps(w, r, b, p, n)
+		renderNotFound(w, r)
 		return
 	}
 	d, err := h.issueDetail(r, b, p, n)
@@ -514,53 +553,6 @@ func (h uiHandler) issuePage(w http.ResponseWriter, r *http.Request, b *browser,
 	p.Title = d.Issue.ID + " " + d.Issue.Title
 	p.Data = d
 	h.render(w, r, "issue", p)
-}
-
-func (h uiHandler) issueSaveProps(w http.ResponseWriter, r *http.Request, b *browser, p page, n int64) {
-	f, err := readForm(w, r)
-	var props issueProps
-	if err == nil {
-		props = issueProps{
-			Status: f.Get("status"), Priority: f.Get("priority"),
-			Assignee: strings.TrimSpace(f.Get("assignee")), Parent: strings.TrimSpace(f.Get("parent")),
-			Labels: f["labels"], NewLabel: strings.TrimSpace(f.Get("new_label")),
-			Project: f.Get("project"), Cycle: f.Get("cycle"),
-		}
-		labels := slices.Clone(props.Labels)
-		for _, l := range strings.Split(props.NewLabel, ",") {
-			if l = strings.TrimSpace(l); l != "" {
-				labels = append(labels, l)
-			}
-		}
-		u := ops.IssueUpdate{
-			Assignee: &props.Assignee, Parent: &props.Parent, Labels: &labels, Project: &props.Project, Cycle: &props.Cycle,
-		}
-		// Status and priority have menus of their own on the issue's page;
-		// the form changes them only if it sends them.
-		if f.Has("status") {
-			u.Status = &props.Status
-		}
-		if f.Has("priority") {
-			u.Priority = &props.Priority
-		}
-		if !f.Has("assignee") {
-			u.Assignee = nil
-		}
-		if _, err = b.service().UpdateIssue(r.Context(), p.Repo.Name, n, u); err == nil {
-			http.Redirect(w, r, withDone(issueURL(p.Repo.Name, n), "issue-saved"), http.StatusSeeOther)
-			return
-		}
-	}
-	d, derr := h.issueDetail(r, b, p, n)
-	if derr != nil {
-		h.opsFail(w, r, b, p, derr)
-		return
-	}
-	d.Props = props
-	p.Title = d.Issue.ID + " " + d.Issue.Title
-	p.Script, p.Solo = true, d.Solo
-	p.Data = d
-	h.renderForm(w, r, b, p, "issue", err, func(m string) { d.Err = m })
 }
 
 // --- New and edit ---
@@ -1132,6 +1124,22 @@ func (h uiHandler) issueQuick(w http.ResponseWriter, r *http.Request, b *browser
 		}
 		u.Status, u.Priority, u.After = opt("status"), opt("priority"), opt("after")
 		u.Project, u.Cycle = opt("project"), opt("cycle")
+		u.Assignee, u.Parent = opt("assignee"), opt("parent")
+		if u.Parent != nil {
+			*u.Parent = strings.TrimSpace(*u.Parent)
+		}
+		// The label menu: the script adds or takes off one at a time; the
+		// form without it sends every box ticked, and labels_set says it
+		// did, since no box ticked sends nothing at all.
+		// A name from the menu is taken whole (a label can have a comma in
+		// it); one typed in new_label can list several.
+		u.AddLabels, u.RemoveLabels = f["add_label"], f["remove_label"]
+		if f.Has("labels_set") {
+			labels := append(slices.Clone(f["labels"]), splitLabels(f["new_label"])...)
+			u.Labels = &labels
+		} else {
+			u.AddLabels = append(u.AddLabels, splitLabels(f["new_label"])...)
+		}
 		_, err = b.service().UpdateIssue(r.Context(), p.Repo.Name, n, u)
 	}
 	if scripted {
@@ -1150,6 +1158,20 @@ func (h uiHandler) issueQuick(w http.ResponseWriter, r *http.Request, b *browser
 		return
 	}
 	http.Redirect(w, r, withDone(localBack(f.Get("back"), issueURL(p.Repo.Name, n)), "issue-saved"), http.StatusSeeOther)
+}
+
+// splitLabels is the label names typed in form values, each of which may
+// list several, comma-separated.
+func splitLabels(vs []string) []string {
+	var out []string
+	for _, v := range vs {
+		for _, l := range strings.Split(v, ",") {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
 }
 
 // localBack is back if it's a path on this site, or else fallback: a form

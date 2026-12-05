@@ -15,13 +15,13 @@ ensureserverrunning SSH_PORT
 soft user create user1 --key "$USER1_AUTHORIZED_KEY"
 
 # create access token
-soft token create --expires-in '1h' 'repo2'
+soft token create --write --expires-in '1h' 'repo2'
 cp stdout tokenfile
 envfile TOKEN=tokenfile
-soft token create --expires-in '1ns' 'repo2'
+soft token create --write --expires-in '1ns' 'repo2'
 cp stdout etokenfile
 envfile ETOKEN=etokenfile
-usoft token create 'repo2'
+usoft token create --write 'repo2'
 cp stdout utokenfile
 envfile UTOKEN=utokenfile
 

@@ -1,0 +1,92 @@
+# vi: set ft=conf
+
+# A token is read-only unless created with --write: it reads, and every
+# change made with it gets 403. Every change lands in the audit log with
+# the interface it came through.
+
+# FIXME: don't skip windows
+[windows] skip 'curl makes github actions hang'
+
+exec soft serve &
+ensureserverrunning SSH_PORT
+ensureserverrunning HTTP_PORT
+
+soft user create user1 --key "$USER1_AUTHORIZED_KEY"
+soft repo create repo1 -d 'one'
+soft repo collab add repo1 user1 read-write
+
+usoft token create 'reader'
+stdout 'ss_.*'
+stderr 'read-only'
+cp stdout rtokenfile
+envfile RTOKEN=rtokenfile
+usoft token create --write 'writer'
+stderr 'with write access'
+cp stdout wtokenfile
+envfile WTOKEN=wtokenfile
+soft token create --write 'admin'
+cp stdout atokenfile
+envfile ATOKEN=atokenfile
+
+usoft token list
+stdout 'reader.*read-only'
+stdout 'writer.*read-write'
+
+# a read-only token reads, but can't change anything
+curl -H 'Authorization: Token '$RTOKEN http://localhost:$HTTP_PORT/v1/repos/repo1
+stdout '"name": "repo1"'
+curl -X PATCH -H 'Authorization: Token '$RTOKEN -d '{"description":"nope"}' http://localhost:$HTTP_PORT/v1/repos/repo1
+stdout 'read-only'
+curl -X POST -H 'Authorization: Token '$RTOKEN -d '{"name":"repo2"}' http://localhost:$HTTP_PORT/v1/repos
+stdout 'read-only'
+curl -X POST -H 'Authorization: Token '$RTOKEN -d '{"name":"more","write":true}' http://localhost:$HTTP_PORT/v1/me/tokens
+stdout 'read-only'
+curl http://$RTOKEN@localhost:$HTTP_PORT/repo1.git/info/refs?service=git-receive-pack
+stdout '403.*'
+soft repo info repo1
+stdout 'Description: one'
+
+# a token with write access can
+curl -X PATCH -H 'Authorization: Token '$WTOKEN -d '{"description":"two"}' http://localhost:$HTTP_PORT/v1/repos/repo1
+soft repo info repo1
+stdout 'Description: two'
+
+# pushes are recorded ref by ref, with the interface they came through
+git clone ssh://localhost:$SSH_PORT/repo1 repo1
+mkfile ./repo1/README.md '# Hello'
+git -C repo1 add README.md
+git -C repo1 commit -m 'first'
+git -C repo1 push origin HEAD
+git -C repo1 remote add web http://localhost:$HTTP_PORT/repo1
+git -C repo1 config http.extraHeader 'Authorization: Token '$WTOKEN
+git -C repo1 push web HEAD:refs/heads/from-http
+# a read-only token can fetch, but not push
+git -C repo1 config http.extraHeader 'Authorization: Token '$RTOKEN
+git -C repo1 fetch web
+! git -C repo1 push web HEAD:refs/heads/nope
+
+# the audit log is for admins
+curl -H 'Authorization: Token '$WTOKEN http://localhost:$HTTP_PORT/v1/audit
+stdout 'unauthorized'
+curl http://localhost:$HTTP_PORT/v1/audit
+stdout 'unauthorized'
+curl -H 'Authorization: Token '$ATOKEN http://localhost:$HTTP_PORT/v1/audit
+stdout '"action": "repo.update"'
+stdout '"interface": "rest"'
+stdout '"user": "user1"'
+stdout '"action": "collaborator.add"'
+stdout '"interface": "ssh"'
+stdout '"action": "repo.create"'
+! stdout 'nope'
+curl -H 'Authorization: Token '$ATOKEN http://localhost:$HTTP_PORT/v1/audit?per_page=200
+cp stdout audit.json
+exec grep -B5 '"detail": "refs/heads/from-http ' audit.json
+stdout '"user": "user1"'
+stdout '"interface": "http"'
+stdout '"action": "ref.create"'
+exec grep -E -B5 '"detail": "refs/heads/(master|main) ' audit.json
+stdout '"user": "admin"'
+stdout '"interface": "ssh"'
+stdout '"action": "ref.create"'
+
+[windows] stopserver

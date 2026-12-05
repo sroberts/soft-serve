@@ -427,7 +427,11 @@ func labelsOut(ls []issue.Label) []IssueLabel {
 }
 
 // SetIssueKey implements IssueService.
-func (l *Local) SetIssueKey(ctx context.Context, name, key string) error {
+func (l *Local) SetIssueKey(ctx context.Context, name, key string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "issues.key.set", name, key) }()
 	r, _, err := l.issueRepo(ctx, name, access.AdminAccess)
 	if err != nil {
 		return err
@@ -799,7 +803,11 @@ func label(ctx context.Context, h db.Handler, repoID int64, name string, create 
 }
 
 // CreateIssue implements IssueService.
-func (l *Local) CreateIssue(ctx context.Context, name string, c IssueCreate) (Issue, error) {
+func (l *Local) CreateIssue(ctx context.Context, name string, c IssueCreate) (ret Issue, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.create", issueTarget(ret.Repo, ret.Number), ret.Title) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.issueRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -856,8 +864,16 @@ func (l *Local) CreateIssue(ctx context.Context, name string, c IssueCreate) (Is
 			if err != nil {
 				return err
 			}
-			if _, err := issue.AddLabel(ctx, tx, row.ID, lb.ID); err != nil {
+			added, err := issue.AddLabel(ctx, tx, row.ID, lb.ID)
+			if err != nil {
 				return err
+			}
+			// Labels given at the start are in the activity too, as
+			// though added straight after.
+			if added {
+				if err := issue.Log(ctx, tx, row.ID, l.actorID(), issue.EventLabelAdded, "", lb.Name); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -874,7 +890,11 @@ func (l *Local) CreateIssue(ctx context.Context, name string, c IssueCreate) (Is
 }
 
 // UpdateIssue implements IssueService.
-func (l *Local) UpdateIssue(ctx context.Context, name string, number int64, u IssueUpdate) (Issue, error) {
+func (l *Local) UpdateIssue(ctx context.Context, name string, number int64, u IssueUpdate) (ret Issue, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.update", issueTarget(ret.Repo, ret.Number), changes(u)) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.issueRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -1087,7 +1107,11 @@ func (l *Local) UpdateIssue(ctx context.Context, name string, number int64, u Is
 }
 
 // DeleteIssue implements IssueService.
-func (l *Local) DeleteIssue(ctx context.Context, name string, number int64) error {
+func (l *Local) DeleteIssue(ctx context.Context, name string, number int64) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "issue.delete", issueTarget(name, number), "") }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.issueRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -1118,7 +1142,13 @@ func (l *Local) issueForWrite(ctx context.Context, name string, number int64) (i
 }
 
 // AddIssueComment implements IssueService.
-func (l *Local) AddIssueComment(ctx context.Context, name string, number int64, body string) (IssueComment, error) {
+func (l *Local) AddIssueComment(ctx context.Context, name string, number int64, body string) (ret IssueComment, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		l.audited(ctx, err, "issue.comment.create", issueTarget(name, number), "comment "+strconv.FormatInt(ret.ID, 10))
+	}()
 	ctx = l.withUser(ctx)
 	row, _, err := l.issueForWrite(ctx, name, number)
 	if err != nil {
@@ -1164,7 +1194,13 @@ func (l *Local) ownComment(ctx context.Context, name string, number, id int64) (
 }
 
 // UpdateIssueComment implements IssueService.
-func (l *Local) UpdateIssueComment(ctx context.Context, name string, number, id int64, body string) (IssueComment, error) {
+func (l *Local) UpdateIssueComment(ctx context.Context, name string, number, id int64, body string) (ret IssueComment, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		l.audited(ctx, err, "issue.comment.update", issueTarget(name, number), "comment "+strconv.FormatInt(id, 10))
+	}()
 	ctx = l.withUser(ctx)
 	c, err := l.ownComment(ctx, name, number, id)
 	if err != nil {
@@ -1189,7 +1225,13 @@ func (l *Local) UpdateIssueComment(ctx context.Context, name string, number, id 
 }
 
 // DeleteIssueComment implements IssueService.
-func (l *Local) DeleteIssueComment(ctx context.Context, name string, number, id int64) error {
+func (l *Local) DeleteIssueComment(ctx context.Context, name string, number, id int64) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() {
+		l.audited(ctx, err, "issue.comment.delete", issueTarget(name, number), "comment "+strconv.FormatInt(id, 10))
+	}()
 	ctx = l.withUser(ctx)
 	c, err := l.ownComment(ctx, name, number, id)
 	if err != nil {
@@ -1227,7 +1269,11 @@ func checkLabel(lb *issue.Label) error {
 }
 
 // CreateIssueLabel implements IssueService.
-func (l *Local) CreateIssueLabel(ctx context.Context, name string, in IssueLabel) (IssueLabel, error) {
+func (l *Local) CreateIssueLabel(ctx context.Context, name string, in IssueLabel) (ret IssueLabel, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.label.create", name, ret.Name) }()
 	r, _, err := l.issueRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
 		return IssueLabel{}, err
@@ -1247,7 +1293,11 @@ func (l *Local) CreateIssueLabel(ctx context.Context, name string, in IssueLabel
 }
 
 // UpdateIssueLabel implements IssueService.
-func (l *Local) UpdateIssueLabel(ctx context.Context, name, labelName string, u IssueLabelUpdate) (IssueLabel, error) {
+func (l *Local) UpdateIssueLabel(ctx context.Context, name, labelName string, u IssueLabelUpdate) (ret IssueLabel, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "issue.label.update", name, strings.TrimSpace(labelName+" "+changes(u))) }()
 	r, _, err := l.issueRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
 		return IssueLabel{}, err
@@ -1282,7 +1332,11 @@ func (l *Local) UpdateIssueLabel(ctx context.Context, name, labelName string, u 
 }
 
 // DeleteIssueLabel implements IssueService.
-func (l *Local) DeleteIssueLabel(ctx context.Context, name, labelName string) error {
+func (l *Local) DeleteIssueLabel(ctx context.Context, name, labelName string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "issue.label.delete", name, labelName) }()
 	r, _, err := l.issueRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
 		return err

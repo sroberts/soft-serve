@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUIIssues(t *testing.T) {
@@ -29,6 +30,8 @@ func TestUIIssues(t *testing.T) {
 	}), "/group/open/-/issues/1?done=issue-created")
 	w = f.do(req{path: loc, auth: auth})
 	has(t, w, "Issue created.", "<h1>Add a board</h1>", "<strong>columns</strong>", "In Progress", "Urgent", ">web</span>", ">ui</span>")
+	// The labels it was created with are in its activity.
+	has(t, w, "added the label web", "added the label ui")
 	seeOther(t, f.post("/group/open/-/issues/new", auth, url.Values{"title": {"Columns"}, "parent": {"OPE-1"}}), "/group/open/-/issues/2?done=issue-created")
 
 	// The list groups by status and links each issue.
@@ -45,13 +48,17 @@ func TestUIIssues(t *testing.T) {
 
 	// The parent lists its sub-issue; the sub-issue links back.
 	has(t, f.do(req{path: "/group/open/-/issues/1", auth: auth}), "Sub-issues", `href="/group/open/-/issues/2"`)
-	has(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `<a href="/group/open/-/issues/1">OPE-1</a>`)
+	has(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `<a class="crumbid" href="/group/open/-/issues/1" title="Add a board">OPE-1</a>`, `<span class="qtitle">Add a board</span>`)
 
-	// Properties: one form, every field; a bad value is explained.
-	w = f.post("/group/open/-/issues/2", auth, url.Values{"status": {"done"}, "priority": {"high"}, "assignee": {"nobody-here"}})
-	has(t, w, "No user is named &#34;nobody-here&#34;.", " open>")
-	seeOther(t, f.post("/group/open/-/issues/2", auth, url.Values{
-		"status": {"done"}, "priority": {"high"}, "assignee": {""}, "parent": {"OPE-1"}, "labels": {"web"},
+	// Properties change through the menus' /quick; a bad value is
+	// explained. The page itself takes no posts.
+	w = f.post("/group/open/-/issues/2/quick", auth, url.Values{"assignee": {"nobody-here"}})
+	has(t, w, "No user is named &#34;nobody-here&#34;.")
+	if w := f.post("/group/open/-/issues/2", auth, url.Values{"status": {"done"}}); w.Code != http.StatusNotFound {
+		t.Errorf("post to an issue's page: %d", w.Code)
+	}
+	seeOther(t, f.post("/group/open/-/issues/2/quick", auth, url.Values{
+		"status": {"done"}, "priority": {"high"}, "assignee": {""}, "parent": {"OPE-1"}, "labels_set": {"1"}, "labels": {"web"},
 	}), "/group/open/-/issues/2?done=issue-saved")
 	w = f.do(req{path: "/group/open/-/issues/2", auth: auth})
 	has(t, w, "moved it from Todo to Done", "set the priority to High", "added the label web")
@@ -126,6 +133,9 @@ func TestUIIssues(t *testing.T) {
 func TestUIProjectsAndCycles(t *testing.T) {
 	f := newViewFixture(t)
 	auth := f.owner()
+	was := uiToday
+	uiToday = func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { uiToday = was })
 
 	has(t, f.do(req{path: "/group/open/-/issues/projects", auth: auth}), "No projects yet.", `aria-current="page"><svg class="ic ic-project"`, "New project", `<details class="addnew" open>`)
 	hasNot(t, f.do(req{path: "/group/open/-/issues/projects"}), "New project")
@@ -138,7 +148,7 @@ func TestUIProjectsAndCycles(t *testing.T) {
 	// Its lead is the viewer, so the list doesn't say so; the form for
 	// another project is folded away now that there is one.
 	w = f.do(req{path: "/group/open/-/issues/projects", auth: auth})
-	has(t, w, `href="/group/open/-/issues/projects/1"`, `due <span class="date">2026-12-15</span>`, "0 of 0 done", `<details class="addnew">`)
+	has(t, w, `href="/group/open/-/issues/projects/1"`, `due <time class="date" datetime="2026-12-15">15 Dec</time>`, "No issues yet", `<details class="addnew">`)
 	hasNot(t, w, "led by owner")
 
 	// Issues go in it from the new-issue form, and its page lists them.
@@ -150,7 +160,7 @@ func TestUIProjectsAndCycles(t *testing.T) {
 		t.Errorf("project by name: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	w = f.do(req{path: "/group/open/-/issues/projects/1", auth: auth})
-	has(t, w, "<h1>Web/v2</h1>", "1 of 2 done · 50%", "Shipped", "Pending", `id="group-done"`)
+	has(t, w, "<h1>Web/v2</h1>", "1 of 2 done · 50%", "Shipped", "Pending", `id="group-done"`, `<nav class="viewnav"`)
 	has(t, f.do(req{path: "/group/open/-/issues/1", auth: auth}), `class="iproj"`, `<span>Web/v2</span>`, `href="/group/open/-/issues/project?name=Web%2Fv2">View`)
 	has(t, f.do(req{path: "/group/open/-/issues?project=Web/v2&scope=all", auth: auth}), "Shipped", "Pending")
 	hasNot(t, f.do(req{path: "/group/open/-/issues?project=none&scope=all", auth: auth}), "Shipped")
@@ -169,12 +179,12 @@ func TestUIProjectsAndCycles(t *testing.T) {
 	seeOther(t, f.post("/group/open/-/issues/cycles", auth, url.Values{"name": {"Polish"}}), "/group/open/-/issues/cycles/2?done=cycle-created")
 	w = f.post("/group/open/-/issues/cycles", auth, url.Values{"start_date": {"2027-01-10"}, "end_date": {"2027-01-12"}})
 	has(t, w, "Those dates overlap cycle 1")
-	has(t, f.do(req{path: "/group/open/-/issues/cycles", auth: auth}), "Cycle 1", `<span class="date">2027-01-04</span> to <span class="date">2027-01-17</span>`, "Cycle 2: Polish", `<span class="date">2027-01-18</span>`)
+	has(t, f.do(req{path: "/group/open/-/issues/cycles", auth: auth}), "Cycle 1", `<time class="date" datetime="2027-01-04">4 Jan 2027</time> to <time class="date" datetime="2027-01-17">17 Jan 2027</time>`, "Cycle 2: Polish", `datetime="2027-01-18">18 Jan 2027</time>`)
 
-	// Put an issue in a cycle from its property form.
-	seeOther(t, f.post("/group/open/-/issues/2", auth, url.Values{"status": {"todo"}, "priority": {"none"}, "cycle": {"2"}}), "/group/open/-/issues/2?done=issue-saved")
+	// Put an issue in a cycle from its menu.
+	seeOther(t, f.post("/group/open/-/issues/2/quick", auth, url.Values{"cycle": {"2"}}), "/group/open/-/issues/2?done=issue-saved")
 	has(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `<span>Cycle 2</span>`, `href="/group/open/-/issues/cycles/2">View`, "moved it into cycle 2")
-	has(t, f.do(req{path: "/group/open/-/issues/cycles/2", auth: auth}), "Cycle 2: Polish", "Pending", "0 of 1 done")
+	has(t, f.do(req{path: "/group/open/-/issues/cycles/2", auth: auth}), "Cycle 2: Polish", "Pending", "0 of 1 done", `<nav class="viewnav"`)
 	seeOther(t, f.post("/group/open/-/issues/cycles/2", auth, url.Values{"name": {"Polish"}, "start_date": {"2027-01-18"}, "end_date": {"2027-02-07"}}), "/group/open/-/issues/cycles/2?done=cycle-saved")
 	seeOther(t, f.post("/group/open/-/issues/cycles/2/delete", auth, nil), "/group/open/-/issues/cycles?done=cycle-deleted")
 	if w := f.do(req{path: "/group/open/-/issues/cycles/2", auth: auth}); w.Code != http.StatusNotFound {
@@ -256,8 +266,10 @@ func TestUIOneEditingModel(t *testing.T) {
 	// On the issue's page, the side panel's status and priority are the
 	// same menus, showing their names; the form holds the rest.
 	w := f.do(req{path: "/group/open/-/issues/1", auth: auth})
-	has(t, w, `class="qmenu wide"`, `<span>Todo</span>`, "Labels and more")
-	hasNot(t, w, `<select name="status">`)
+	has(t, w, `class="qmenu wide"`, `<span>Todo</span>`, `class="qmenu wide qlabels"`, `class="iparent"`)
+	// Labels and parent are menus too: no separate form, and labels are
+	// shown once.
+	hasNot(t, w, `<select name="status">`, "Labels and more", `class="editprops"`)
 	// Project and cycle are menus too, each with a link to its page.
 	has(t, w, `class="iproj"`, `name="project" value="Board" aria-current="true"`, `class="icycle"`, `name="cycle" value="1" aria-current="true"`, `href="/group/open/-/issues/cycles/1">View`)
 	if w := f.post("/group/open/-/issues/1/quick", auth, url.Values{"project": {""}, "cycle": {""}}); w.Code != http.StatusSeeOther {
@@ -270,12 +282,12 @@ func TestUIOneEditingModel(t *testing.T) {
 	for _, path := range []string{"/group/open/-/issues/projects", "/group/open/-/issues/cycles", "/group/open/-/issues/new", "/group/open/-/issues/settings", "/group/open/-/issues/1/edit"} {
 		has(t, f.do(req{path: path, auth: auth}), "/-/static/issues.js", `id="shortcuts"`)
 	}
-	// Saving that form leaves status and priority alone.
+	// Adding a label leaves status and priority alone.
 	seeOther(t, f.post("/group/open/-/issues/1/quick", auth, url.Values{"status": {"in_progress"}}), "/group/open/-/issues/1")
-	seeOther(t, f.post("/group/open/-/issues/1", auth, url.Values{"assignee": {""}, "labels": {}, "new_label": {"web"}}), "/group/open/-/issues/1?done=issue-saved")
+	seeOther(t, f.post("/group/open/-/issues/1/quick", auth, url.Values{"new_label": {"web"}}), "/group/open/-/issues/1?done=issue-saved")
 	has(t, f.do(req{path: "/group/open/-/issues/1", auth: auth}), "<span>In Progress</span>", ">web</span>")
-	// Menus number their options for the keyboard.
-	has(t, w, `<kbd class="qkey" aria-hidden="true">1</kbd>`)
+	// Menus number their options for the keyboard, both from 0.
+	has(t, w, `<span>Backlog</span><kbd class="qkey" aria-hidden="true">0</kbd>`, `<span>No priority</span><kbd class="qkey" aria-hidden="true">0</kbd>`)
 }
 
 func TestShowWho(t *testing.T) {
@@ -290,6 +302,145 @@ func TestShowWho(t *testing.T) {
 	} {
 		if got := showWho(c.who, c.viewer, c.solo); got != c.want {
 			t.Errorf("showWho(%q, %q, %v) = %v", c.who, c.viewer, c.solo, got)
+		}
+	}
+}
+
+// The label menu posts to /quick: one label at a time from the script, the
+// whole set from the form without it. Parent and assignee change the same
+// way.
+func TestUIQuickLabelsAndParent(t *testing.T) {
+	f := newViewFixture(t)
+	auth := f.owner()
+	seeOther(t, f.post("/group/open/-/issues/new", auth, url.Values{"title": {"Parent"}}), "/group/open/-/issues/1")
+	seeOther(t, f.post("/group/open/-/issues/new", auth, url.Values{"title": {"Child"}, "new_label": {"bug"}}), "/group/open/-/issues/2")
+	scripted := func(form url.Values) {
+		t.Helper()
+		w := f.do(req{
+			method: http.MethodPost, path: "/group/open/-/issues/2/quick", auth: auth, body: form.Encode(),
+			header: map[string]string{"Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "soft-serve"},
+		})
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("quick %v: %d %s", form, w.Code, w.Body)
+		}
+	}
+	page := func() string {
+		t.Helper()
+		return f.do(req{path: "/group/open/-/issues/2", auth: auth}).Body.String()
+	}
+
+	scripted(url.Values{"add_label": {"ui"}})
+	scripted(url.Values{"remove_label": {"bug"}})
+	body := page()
+	for _, want := range []string{`name="labels" value="ui" checked`, `name="labels" value="bug">`, "added the label ui"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("after adding ui and taking off bug, the page lacks %s", want)
+		}
+	}
+	// bug was added at creation and taken off within minutes: both go.
+	if strings.Contains(body, "the label bug") {
+		t.Error("bug, added and taken off again, is still in the activity")
+	}
+	// Labels show once, in the menu's button.
+	if n := strings.Count(body, `<span class="ilabel">`); n != 1 {
+		t.Errorf("the issue's one label shows %d times", n)
+	}
+
+	// Without script: every box ticked, plus any typed, replaces the set.
+	seeOther(t, f.post("/group/open/-/issues/2/quick", auth, url.Values{
+		"labels_set": {"1"}, "labels": {"ui"}, "new_label": {"docs, perf"}, "back": {"/group/open/-/issues/2"},
+	}), "/group/open/-/issues/2?done=issue-saved")
+	has(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `value="docs" checked`, `value="perf" checked`, `value="ui" checked`)
+	seeOther(t, f.post("/group/open/-/issues/2/quick", auth, url.Values{"labels_set": {"1"}}), "/group/open/-/issues/2?done=issue-saved")
+	hasNot(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `" checked>`)
+
+	// The parent menu offers open issues, and takes one typed in.
+	has(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `name="parent" value="" aria-current="true"`, `name="parent" value="OPE-1"`)
+	scripted(url.Values{"parent": {" ope-1 "}})
+	has(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), `name="parent" value="OPE-1" aria-current="true"`, "made it part of OPE-1")
+	scripted(url.Values{"parent": {""}})
+	hasNot(t, f.do(req{path: "/group/open/-/issues/2", auth: auth}), "part of OPE-1")
+
+	// Readers get no menus, and can't post.
+	hasNot(t, f.do(req{path: "/group/open/-/issues/2"}), `class="qmenu wide qlabels"`)
+	if w := f.post("/group/open/-/issues/2/quick", "", url.Values{"add_label": {"x"}}); w.Code == http.StatusSeeOther {
+		t.Errorf("anonymous label change: %d", w.Code)
+	}
+}
+
+// Two rows of navigation: the views share theirs with the scopes and New
+// issue; projects and cycles pages keep the views; the board can start an
+// issue.
+func TestUIIssueNavigation(t *testing.T) {
+	f := newViewFixture(t)
+	auth := f.owner()
+	w := f.do(req{path: "/group/open/-/issues", auth: auth})
+	has(t, w, `<div class="viewrow">`, `class="subnav scopes"`, `class="button newissue" href="/group/open/-/issues/new"`)
+	hasNot(t, w, `class="issuebar"`)
+	body := w.Body.String()
+	if i, j := strings.Index(body, `class="viewrow"`), strings.Index(body, `class="subnav scopes"`); j < i || strings.Count(body[i:j], "</div>") > 0 {
+		t.Error("the scopes aren't in the views' row")
+	}
+	has(t, f.do(req{path: "/group/open/-/issues/board", auth: auth}), `class="button newissue" href="/group/open/-/issues/new"`)
+	hasNot(t, f.do(req{path: "/group/open/-/issues/board"}), "newissue")
+	// Across repositories there are no views, so the scopes keep their bar.
+	has(t, f.do(req{path: "/-/issues", auth: auth}), `class="issuebar"`, `class="subnav scopes"`)
+}
+
+// With the Open tab, a project or cycle filter lists open issues only.
+func TestUIOpenScopeWithProjectAndCycle(t *testing.T) {
+	f := newViewFixture(t)
+	auth := f.owner()
+	seeOther(t, f.post("/group/open/-/issues/projects", auth, url.Values{"name": {"Web"}, "status": {"started"}}), "/group/open/-/issues/projects/1")
+	seeOther(t, f.post("/group/open/-/issues/cycles", auth, url.Values{}), "/group/open/-/issues/cycles/1")
+	seeOther(t, f.post("/group/open/-/issues/new", auth, url.Values{"title": {"Finished one"}, "status": {"done"}, "project": {"Web"}, "cycle": {"1"}}), "/group/open/-/issues/1")
+	seeOther(t, f.post("/group/open/-/issues/new", auth, url.Values{"title": {"Open one"}, "project": {"Web"}, "cycle": {"1"}}), "/group/open/-/issues/2")
+	for _, filter := range []string{"project=Web", "cycle=1", "cycle=current"} {
+		w := f.do(req{path: "/group/open/-/issues?" + filter, auth: auth})
+		has(t, w, "Open one")
+		hasNot(t, w, "Finished one")
+		has(t, f.do(req{path: "/group/open/-/issues?scope=all&" + filter, auth: auth}), "Open one", "Finished one")
+	}
+}
+
+// Cycles: the current one first, then those to come, then those past, with
+// how long the current one has left.
+func TestUICycleOrder(t *testing.T) {
+	f := newViewFixture(t)
+	auth := f.owner()
+	today := time.Now().UTC()
+	day := func(d int) string { return today.AddDate(0, 0, d).Format("2006-01-02") }
+	for i, dates := range [][2]string{{day(-30), day(-17)}, {day(-2), day(5)}, {day(6), day(19)}} {
+		seeOther(t, f.post("/group/open/-/issues/cycles", auth, url.Values{"start_date": {dates[0]}, "end_date": {dates[1]}}),
+			"/group/open/-/issues/cycles/"+string(rune('1'+i)))
+	}
+	body := f.do(req{path: "/group/open/-/issues/cycles", auth: auth}).Body.String()
+	at := func(n string) int { return strings.Index(body, `href="/group/open/-/issues/cycles/`+n+`"`) }
+	if !(at("2") < at("3") && at("3") < at("1")) || at("2") < 0 {
+		t.Errorf("cycle order: current %d, next %d, past %d", at("2"), at("3"), at("1"))
+	}
+	if !strings.Contains(body, `<span class="daysleft">6 days left</span>`) || strings.Count(body, "days left") != 1 {
+		t.Error("the current cycle doesn't say it has 6 days left, alone")
+	}
+	has(t, f.do(req{path: "/group/open/-/issues/cycles/2", auth: auth}), `<dt>Left</dt><dd class="daysleft">6 days left</dd>`)
+}
+
+func TestDaysLeftAndDates(t *testing.T) {
+	was := uiToday
+	uiToday = func() time.Time { return time.Date(2026, 12, 5, 23, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { uiToday = was })
+	for end, want := range map[string]string{"2026-12-05": "Last day", "2026-12-06": "2 days left", "2026-12-04": "", "nope": ""} {
+		if got := daysLeft(end); got != want {
+			t.Errorf("daysLeft(%s) = %q, want %q", end, got, want)
+		}
+	}
+	for iso, want := range map[string]string{
+		"2026-12-08": `<time class="date" datetime="2026-12-08">8 Dec</time>`,
+		"2027-01-04": `<time class="date" datetime="2027-01-04">4 Jan 2027</time>`,
+		"soon":       `<span class="date">soon</span>`,
+	} {
+		if got := string(dateText(iso)); got != want {
+			t.Errorf("dateText(%s) = %s", iso, got)
 		}
 	}
 }

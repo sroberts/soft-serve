@@ -10,6 +10,7 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/db"
 	"github.com/charmbracelet/soft-serve/pkg/db/models"
 	"github.com/charmbracelet/soft-serve/pkg/lfs"
@@ -114,6 +115,7 @@ func serviceLfsLocksCreate(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	backend.FromContext(ctx).RecordChange(ctx, user, "lfs.lock", repo.Name(), req.Path)
 
 	lock, err := datastore.GetLFSLockForUserPath(ctx, dbx, repo.ID(), user.ID(), req.Path)
 	if err != nil {
@@ -499,6 +501,7 @@ func serviceLfsLocksDelete(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		backend.FromContext(ctx).RecordChange(ctx, user, "lfs.unlock", repo.Name(), lock.Path+" (forced, owner "+owner.Username+")")
 
 		renderJSON(w, http.StatusOK, l)
 		return
@@ -520,6 +523,7 @@ func serviceLfsLocksDelete(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	backend.FromContext(ctx).RecordChange(ctx, user, "lfs.unlock", repo.Name(), lock.Path)
 
 	renderJSON(w, http.StatusOK, lfs.LockResponse{Lock: l})
 }

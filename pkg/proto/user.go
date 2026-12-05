@@ -16,6 +16,22 @@ type User interface {
 	Password() string
 }
 
+// ReadOnlyUser is implemented by a User that may only read, such as one
+// signed in with a read-only access token.
+type ReadOnlyUser interface {
+	User
+	// ReadOnly reports whether the user may only read.
+	ReadOnly() bool
+}
+
+// IsReadOnly reports whether u may only read: it was signed in with an
+// access token that has no write scope. Its access to every repository is
+// capped at read-only, and every change it asks for is refused.
+func IsReadOnly(u User) bool {
+	ro, ok := u.(ReadOnlyUser)
+	return ok && ro.ReadOnly()
+}
+
 // UserOptions are options for creating a user.
 type UserOptions struct {
 	// Admin is whether the user is an admin.

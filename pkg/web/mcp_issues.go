@@ -185,7 +185,7 @@ type deleted struct {
 	Deleted string `json:"deleted"`
 }
 
-func addIssueTools(s *mcp.Server, b *browser) {
+func addIssueTools(s *mcp.Server, b *browser, writes bool) {
 	svc := b.service()
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -221,6 +221,41 @@ func addIssueTools(s *mcp.Server, b *browser) {
 		return svc.IssueTracker(ctx, in.Repo)
 	}))
 
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_issue_labels",
+		Description: "List a repository's issue labels, with their colors and descriptions.",
+		Annotations: readOnly("List labels"),
+	}, opsTool(func(ctx context.Context, in repoArg) (labelList, error) {
+		ls, err := svc.IssueLabels(ctx, in.Repo)
+		return labelList{Labels: ls}, err
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_issue_projects",
+		Description: "List a repository's projects, started ones first: status, lead, dates, and progress (issues completed of the total, canceled left out).",
+		Annotations: readOnly("List projects"),
+	}, opsTool(func(ctx context.Context, in repoArg) (projectList, error) {
+		ps, err := svc.IssueProjects(ctx, in.Repo)
+		return projectList{Projects: ps}, err
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_issue_cycles",
+		Description: "List a repository's cycles, newest first, with their dates, whether each is the current one, and progress.",
+		Annotations: readOnly("List cycles"),
+	}, opsTool(func(ctx context.Context, in repoArg) (cycleList, error) {
+		cs, err := svc.IssueCycles(ctx, in.Repo)
+		return cycleList{Cycles: cs}, err
+	}))
+
+	if writes {
+		addIssueWriteTools(s, svc)
+	}
+}
+
+// addIssueWriteTools adds the issue tools that change something. They are
+// off unless the server turns them on (SOFT_SERVE_HTTP_MCP_WRITES).
+func addIssueWriteTools(s *mcp.Server, svc *ops.Local) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_issue",
 		Description: "Create an issue in a repository. Returns it with its identifier, such as ICE-12. Needs write access.",
@@ -274,29 +309,11 @@ func addIssueTools(s *mcp.Server, b *browser) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_issue_labels",
-		Description: "List a repository's issue labels, with their colors and descriptions.",
-		Annotations: readOnly("List labels"),
-	}, opsTool(func(ctx context.Context, in repoArg) (labelList, error) {
-		ls, err := svc.IssueLabels(ctx, in.Repo)
-		return labelList{Labels: ls}, err
-	}))
-
-	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_issue_label",
 		Description: "Add a label to a repository, with an optional color and description. (create_issue and update_issue also create labels they're given that don't exist.) Needs write access.",
 		Annotations: writeTool("Create label", false),
 	}, opsTool(func(ctx context.Context, in labelArgs) (ops.IssueLabel, error) {
 		return svc.CreateIssueLabel(ctx, in.Repo, ops.IssueLabel{Name: in.Name, Color: in.Color, Description: in.Description})
-	}))
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_issue_projects",
-		Description: "List a repository's projects, started ones first: status, lead, dates, and progress (issues completed of the total, canceled left out).",
-		Annotations: readOnly("List projects"),
-	}, opsTool(func(ctx context.Context, in repoArg) (projectList, error) {
-		ps, err := svc.IssueProjects(ctx, in.Repo)
-		return projectList{Projects: ps}, err
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -317,15 +334,6 @@ func addIssueTools(s *mcp.Server, b *browser) {
 		return svc.UpdateIssueProject(ctx, in.Repo, in.Project, ops.IssueProjectUpdate{
 			Name: in.Name, Description: in.Description, Status: in.Status, Lead: in.Lead, StartDate: in.StartDate, TargetDate: in.TargetDate,
 		})
-	}))
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_issue_cycles",
-		Description: "List a repository's cycles, newest first, with their dates, whether each is the current one, and progress.",
-		Annotations: readOnly("List cycles"),
-	}, opsTool(func(ctx context.Context, in repoArg) (cycleList, error) {
-		cs, err := svc.IssueCycles(ctx, in.Repo)
-		return cycleList{Cycles: cs}, err
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -362,6 +370,10 @@ func addIssueTools(s *mcp.Server, b *browser) {
 	}))
 }
 
-// issueToolNames are the tools addIssueTools registers, for the
-// instructions and tests.
-var issueToolNames = strings.Fields("list_issues get_issue get_issue_tracker create_issue update_issue comment_on_issue edit_issue_comment list_issue_labels create_issue_label delete_issue list_issue_projects create_issue_project update_issue_project list_issue_cycles create_issue_cycle update_issue_cycle")
+// issueReadToolNames are the issue tools that only read, which are always
+// there, and issueWriteToolNames the ones that change something, which
+// are there only when the server turns them on. For the tests.
+var (
+	issueReadToolNames  = strings.Fields("list_issues get_issue get_issue_tracker list_issue_labels list_issue_projects list_issue_cycles")
+	issueWriteToolNames = strings.Fields("create_issue update_issue comment_on_issue edit_issue_comment create_issue_label delete_issue create_issue_project update_issue_project create_issue_cycle update_issue_cycle")
+)

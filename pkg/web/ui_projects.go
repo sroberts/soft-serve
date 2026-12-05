@@ -4,8 +4,11 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
 	"github.com/charmbracelet/soft-serve/pkg/issue"
@@ -34,9 +37,78 @@ type groupArgs struct {
 	Solo     bool
 }
 
-// issuesNavArgs is what the switch between issues, projects and cycles
-// needs.
-type issuesNavArgs struct{ Repo, Current string }
+// issuesNavArgs is what the switch between issues, board, projects and
+// cycles needs. On the list it also holds the scope tabs, and on the list
+// and the board the New issue button, so the views take one row.
+type issuesNavArgs struct {
+	Repo, Current string
+	Scopes        []issueScopeLink
+	New           string
+}
+
+// uiToday is the day cycles count from, in UTC as the service counts
+// "current"; tests move it.
+var uiToday = func() time.Time { return time.Now().UTC() }
+
+// dateText shows a project or cycle date (2026-12-05) in words: 5 Dec, with
+// the year when it isn't this one. The date itself stays in the datetime
+// attribute. Anything that isn't a date is shown as it is.
+func dateText(iso string) template.HTML {
+	t, err := time.Parse(issue.DateLayout, iso)
+	if err != nil {
+		return template.HTML(`<span class="date">` + template.HTMLEscapeString(iso) + `</span>`) //nolint:gosec // escaped
+	}
+	layout := "2 Jan"
+	if t.Year() != uiToday().Year() {
+		layout = "2 Jan 2006"
+	}
+	return template.HTML(`<time class="date" datetime="` + iso + `">` + t.Format(layout) + `</time>`) //nolint:gosec // a parsed date
+}
+
+// daysLeft says how long a cycle ending on end has to run, counting today:
+// "3 days left", or "Last day". It's empty once the cycle has ended.
+func daysLeft(end string) string {
+	t, err := time.Parse(issue.DateLayout, end)
+	if err != nil {
+		return ""
+	}
+	today, _ := time.Parse(issue.DateLayout, uiToday().Format(issue.DateLayout))
+	switch n := int(t.Sub(today).Hours()/24) + 1; {
+	case n < 1:
+		return ""
+	case n == 1:
+		return "Last day"
+	default:
+		return strconv.Itoa(n) + " days left"
+	}
+}
+
+// cycleOrder lists the current cycle first, then those to come, soonest
+// first, then those past, latest first.
+func cycleOrder(cs []ops.IssueCycle) []ops.IssueCycle {
+	today := uiToday().Format(issue.DateLayout)
+	rank := func(c ops.IssueCycle) int {
+		switch {
+		case c.Current:
+			return 0
+		case c.StartDate > today:
+			return 1
+		}
+		return 2
+	}
+	out := slices.Clone(cs)
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, rj := rank(out[i]), rank(out[j])
+		if ri != rj {
+			return ri < rj
+		}
+		if ri == 1 {
+			return out[i].StartDate < out[j].StartDate
+		}
+		return out[i].StartDate > out[j].StartDate
+	})
+	return out
+}
 
 // projectURL is a project's page, by its ID, so a rename doesn't break
 // links to it.
@@ -281,7 +353,7 @@ func (h uiHandler) issueCycles(w http.ResponseWriter, r *http.Request, b *browse
 		h.opsFail(w, r, b, p, cerr)
 		return
 	}
-	d.Cycles = cs
+	d.Cycles = cycleOrder(cs)
 	if err != nil {
 		h.renderForm(w, r, b, p, "cycles", err, func(m string) { d.Err = m })
 		return
