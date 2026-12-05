@@ -1042,6 +1042,22 @@
         }
       }
     },
+    "/v1/audit": {
+      "get": {
+        "operationId": "getAuditLog",
+        "summary": "The audit log",
+        "description": "Server admins only. Every change made through the web pages, this API, MCP, SSH and git over HTTP, newest first: who made it, through which interface, what it was and when.",
+        "parameters": [
+          {"name": "page", "in": "query", "description": "Page number, from 1", "schema": {"type": "integer", "minimum": 1}},
+          {"name": "per_page", "in": "query", "description": "Entries per page, up to 200; 50 when omitted", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
+        ],
+        "responses": {
+          "200": {"description": "A page of the log", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuditPage"}}}},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
     "/v1/issues": {
       "get": {
         "operationId": "listAllIssues",
@@ -1548,8 +1564,8 @@
         "required": ["signed_in", "admin", "keys", "tokens", "repos"]
       },
       "PublicKey": {"type": "object", "properties": {"key": {"type": "string", "description": "authorized_keys form, without a comment"}, "type": {"type": "string"}, "fingerprint": {"type": "string"}}, "required": ["key", "type", "fingerprint"]},
-      "AccessToken": {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}}, "required": ["id", "name", "created_at"]},
-      "CreateToken": {"type": "object", "properties": {"name": {"type": "string", "maxLength": 100}, "expires_at": {"type": "string", "format": "date-time", "description": "Unset for a token that never expires"}}, "required": ["name"]},
+      "AccessToken": {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "write": {"type": "boolean", "description": "Whether the token can change things; a read-only token gets 403 for every change"}}, "required": ["id", "name", "created_at", "write"]},
+      "CreateToken": {"type": "object", "properties": {"name": {"type": "string", "maxLength": 100}, "expires_at": {"type": "string", "format": "date-time", "description": "Unset for a token that never expires"}, "write": {"type": "boolean", "description": "Give the token write access; without it, the token can only read"}}, "required": ["name"]},
       "NewToken": {"allOf": [{"$ref": "#/components/schemas/AccessToken"}, {"type": "object", "properties": {"token": {"type": "string"}}, "required": ["token"]}]},
       "UserSummary": {"type": "object", "properties": {"username": {"type": "string"}, "admin": {"type": "boolean"}}, "required": ["username", "admin"]},
       "User": {"type": "object", "properties": {"username": {"type": "string"}, "admin": {"type": "boolean"}, "keys": {"type": "array", "items": {"$ref": "#/components/schemas/PublicKey"}}}, "required": ["username", "admin", "keys"]},
@@ -1557,6 +1573,8 @@
       "UserUpdate": {"type": "object", "properties": {"username": {"type": "string"}, "admin": {"type": "boolean"}}},
       "Settings": {"type": "object", "properties": {"anon_access": {"type": "string", "enum": ["no-access", "read-only", "read-write", "admin-access"]}, "allow_keyless": {"type": "boolean"}, "anon_access_fixed": {"type": "boolean"}, "allow_keyless_fixed": {"type": "boolean"}}, "required": ["anon_access", "allow_keyless", "anon_access_fixed", "allow_keyless_fixed"]},
       "SettingsUpdate": {"type": "object", "properties": {"anon_access": {"type": "string", "enum": ["no-access", "read-only", "read-write", "admin-access"]}, "allow_keyless": {"type": "boolean"}}},
+      "AuditEntry": {"type": "object", "properties": {"id": {"type": "integer"}, "time": {"type": "string", "format": "date-time"}, "user": {"type": "string", "description": "The Soft Serve user who made the change; unset for an anonymous caller"}, "gateway_user": {"type": "string", "description": "The verified Outpost login, for a change that came through Outpost's gateway"}, "interface": {"type": "string", "enum": ["web", "rest", "mcp", "ssh", "http"], "description": "How the change came: the web pages, this API, MCP, SSH, or git over HTTP"}, "action": {"type": "string", "description": "What was done, such as repo.create, issue.update or ref.update"}, "target": {"type": "string", "description": "What it was done to: a repository, an issue (repo#12) or a user"}, "detail": {"type": "string"}}, "required": ["id", "time", "interface", "action"]},
+      "AuditPage": {"type": "object", "properties": {"entries": {"type": "array", "items": {"$ref": "#/components/schemas/AuditEntry"}}, "page": {"type": "integer"}, "per_page": {"type": "integer"}, "total": {"type": "integer"}}, "required": ["entries", "page", "per_page", "total"]},
       "Issue": {
         "type": "object",
         "description": "An issue, as lists show it.",

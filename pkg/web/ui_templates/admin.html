@@ -2,8 +2,39 @@
 <nav class="tabs" aria-label="Administration">
   <a href="/-/admin/users"{{if eq .Tab "users"}} aria-current="page"{{end}}>Users</a>
   <a href="/-/admin/settings"{{if eq .Tab "settings"}} aria-current="page"{{end}}>Settings</a>
+  <a href="/-/admin/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit log</a>
 </nav>
 {{end}}
+
+{{define "admin-audit"}}{{template "head" .}}
+<section class="intro">
+  <h1>Administration</h1>
+  {{template "adminnav" .}}
+</section>
+{{with .Data}}
+<section class="refs">
+  <h2>Audit log</h2>
+  <p class="note">Every change made through these pages, the REST API, MCP, SSH and git over HTTP: who made it, how, and when. Newest first.</p>
+  <ul>
+    {{range .Entries}}<li>
+      <div class="refmain">
+        <span class="refname">{{.Action}}</span>{{if .Target}} <code>{{.Target}}</code>{{end}}
+        <p class="meta">{{if .User}}{{.User}}{{else}}anonymous{{end}}{{if .GatewayUser}} · Outpost login {{.GatewayUser}}{{end}} · <time datetime="{{.Time.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Time.Format "2006-01-02 15:04:05 MST"}}">{{ago .Time}}</time>{{if .Detail}} · {{.Detail}}{{end}}</p>
+      </div>
+      <span class="badge">{{.Via}}</span>
+    </li>
+    {{else}}<li class="muted">No changes recorded yet.</li>{{end}}
+  </ul>
+  {{if or .Prev .Next}}
+  <nav class="pager" aria-label="More of the audit log">
+    {{if .Prev}}<a href="/-/admin/audit?page={{.Prev}}">← Newer</a>{{else}}<span></span>{{end}}
+    <span class="muted">{{.Total}} change{{if ne .Total 1}}s{{end}}</span>
+    {{if .Next}}<a href="/-/admin/audit?page={{.Next}}">Older →</a>{{else}}<span></span>{{end}}
+  </nav>
+  {{end}}
+</section>
+{{end}}
+{{template "foot" .}}{{end}}
 
 {{define "admin-users"}}{{template "head" .}}
 <section class="intro">
