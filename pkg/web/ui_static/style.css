@@ -1087,6 +1087,9 @@ pre.payload { margin: 0; padding: 10px 12px; background: var(--bg); border: var(
 
   /* The site bar's links fill its height. */
   .site { padding-block: 0; }
+  /* Its margins reach the bar's padding, which is gone here; without
+     this it would hang past the bar, and its target over the page. */
+  .site .home { margin-block: 0; }
   .site .brand, .site .crumb, .site .who:not(.adminlink), .site button.link { padding-block: 11px; }
   /* The Admin pill keeps its shape; its target reaches past it. */
   .site .adminlink { position: relative; padding-block: 3px; }

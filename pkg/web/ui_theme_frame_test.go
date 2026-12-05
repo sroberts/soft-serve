@@ -116,3 +116,16 @@ func TestNoGlyphArrowIcons(t *testing.T) {
 		}
 	}
 }
+
+// By touch the site bar has no vertical padding, so the way home must not
+// keep the negative margins that reach into it, or it hangs past the bar.
+func TestFrameHomeStaysInBarByTouch(t *testing.T) {
+	css := lf(string(staticBody("style.css")))
+	at := strings.Index(css, ".site { padding-block: 0; }")
+	if at < 0 {
+		t.Fatal("style.css no longer drops the site bar's padding by touch")
+	}
+	if !strings.Contains(css[at:], ".site .home { margin-block: 0; }") {
+		t.Error("by touch, the way home keeps margins that reach past the site bar")
+	}
+}
