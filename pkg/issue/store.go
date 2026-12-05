@@ -593,11 +593,92 @@ func CommentCounts(ctx context.Context, h db.Handler, issueIDs []int64) (map[int
 
 // --- Activity ---
 
-// Log records a change to an issue.
+// CollapseWindow is how long after a change the same person's next change
+// to the same field folds into it, so that trying a value and taking it
+// back (as undo does) doesn't leave two entries in the activity.
+const CollapseWindow = 5 * time.Minute
+
+// now is the clock for CollapseWindow; tests move it.
+var now = time.Now
+
+// collapsible are the kinds of change that fold together: a field with a
+// value before and after. Created, commits and branches are each their own
+// entry.
+var collapsible = map[string]bool{
+	EventTitle: true, EventDescription: true, EventStatus: true, EventPriority: true,
+	EventAssignee: true, EventParent: true, EventProject: true, EventCycle: true,
+}
+
+// Log records a change to an issue. A change by the same person to the
+// same field within CollapseWindow of their last one folds into it: put
+// back to where it started, both go; otherwise the entry becomes one change
+// from the first value to the last. Adding a label and taking it off again
+// (or the reverse) goes the same way.
 func Log(ctx context.Context, h db.Handler, issueID int64, actorID sql.NullInt64, kind, from, to string) error {
-	_, err := h.ExecContext(ctx, h.Rebind(`INSERT INTO issue_events (issue_id, actor_id, kind, from_value, to_value) VALUES (?, ?, ?, ?, ?)`),
+	done, err := collapse(ctx, h, issueID, actorID, kind, from, to)
+	if err != nil || done {
+		return err
+	}
+	_, err = h.ExecContext(ctx, h.Rebind(`INSERT INTO issue_events (issue_id, actor_id, kind, from_value, to_value) VALUES (?, ?, ?, ?, ?)`),
 		issueID, actorID, kind, from, to)
 	return wrap(err)
+}
+
+// collapse folds a change into the last of its kind, when it can, and
+// reports whether it did.
+func collapse(ctx context.Context, h db.Handler, issueID int64, actorID sql.NullInt64, kind, from, to string) (bool, error) {
+	if !actorID.Valid {
+		return false, nil
+	}
+	// The kind of entry this change would cancel or extend, and for
+	// labels, which label.
+	prevKind, label := kind, ""
+	switch kind {
+	case EventLabelAdded:
+		prevKind, label = EventLabelRemove, to
+	case EventLabelRemove:
+		prevKind, label = EventLabelAdded, from
+	default:
+		if !collapsible[kind] {
+			return false, nil
+		}
+	}
+	var last Event
+	q := `SELECT id, issue_id, actor_id, kind, from_value, to_value, created_at FROM issue_events WHERE issue_id = ? AND kind IN (?, ?)`
+	args := []any{issueID, kind, prevKind}
+	if label != "" {
+		q += ` AND (from_value = ? OR to_value = ?)`
+		args = append(args, label, label)
+	}
+	err := h.GetContext(ctx, &last, h.Rebind(q+` ORDER BY id DESC LIMIT 1`), args...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, wrap(err)
+	}
+	if last.ActorID != actorID || last.Kind != prevKind || now().Sub(last.CreatedAt) > CollapseWindow {
+		return false, nil
+	}
+	drop := func() (bool, error) {
+		_, err := h.ExecContext(ctx, h.Rebind(`DELETE FROM issue_events WHERE id = ?`), last.ID)
+		return err == nil, wrap(err)
+	}
+	switch {
+	case label != "":
+		// Added then taken off, or taken off then put back.
+		return drop()
+	case kind == EventDescription:
+		// It records no values: one entry says it changed.
+		return true, nil
+	case last.To != from:
+		// Something else changed it in between.
+		return false, nil
+	case last.From == to:
+		return drop()
+	}
+	_, err = h.ExecContext(ctx, h.Rebind(`UPDATE issue_events SET to_value = ? WHERE id = ?`), to, last.ID)
+	return err == nil, wrap(err)
 }
 
 // Events returns an issue's activity, oldest first.

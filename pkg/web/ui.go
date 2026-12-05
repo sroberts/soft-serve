@@ -14,6 +14,7 @@ import (
 	"net/url"
 	gopath "path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -138,7 +139,15 @@ var uiTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 		return groupArgs{Groups: gs, Colors: colors, CanWrite: canWrite, Back: back, Viewer: viewer, Solo: solo}
 	},
 	"issuesNav": func(repo, current string) issuesNavArgs { return issuesNavArgs{Repo: repo, Current: current} },
-	"issueURL":  func(repo string, n int64, rest ...string) string { return issueURL(repo, n, rest...) },
+	"viewRow": func(repo, current string, scopes []issueScopeLink, newURL string) issuesNavArgs {
+		return issuesNavArgs{Repo: repo, Current: current, Scopes: scopes, New: newURL}
+	},
+	"dateText": dateText,
+	"daysLeft": daysLeft,
+	"hasLabel": func(labels []string, name string) bool {
+		return slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, name) })
+	},
+	"issueURL": func(repo string, n int64, rest ...string) string { return issueURL(repo, n, rest...) },
 	"commentURL": func(repo string, n, id int64, op string) string {
 		return issueURL(repo, n, "comments", strconv.FormatInt(id, 10), op)
 	},

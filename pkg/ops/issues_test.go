@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/charmbracelet/soft-serve/pkg/db"
 	"github.com/charmbracelet/soft-serve/pkg/issue"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
 )
@@ -35,7 +36,9 @@ func TestIssuesAccess(t *testing.T) {
 		t.Errorf("assigning someone who can't read: %v", err)
 	}
 	got, err := f.as(f.reader).Issue(ctx, "secret", 1)
-	if err != nil || got.Title != "First one" || len(got.Activity) != 1 || got.Activity[0].Kind != issue.EventCreated {
+	// The labels it was made with are in its activity, after its creation.
+	if err != nil || got.Title != "First one" || len(got.Activity) != 2 || got.Activity[0].Kind != issue.EventCreated ||
+		got.Activity[1].Kind != issue.EventLabelAdded || got.Activity[1].To != "bug" {
 		t.Errorf("reader get: %+v %v", got, err)
 	}
 	if _, _, err := f.as(f.stranger).FindIssue(ctx, "SEC-1"); !IsNotFound(err) {
@@ -111,7 +114,9 @@ func TestIssuesLifecycle(t *testing.T) {
 	for _, e := range d.Activity {
 		kinds[e.Kind]++
 	}
-	if kinds[issue.EventStatus] != 1 || kinds[issue.EventLabelAdded] != 2 || kinds[issue.EventLabelRemove] != 1 || kinds[issue.EventAssignee] != 2 {
+	// Adding bug and taking it off again, and taking the issue and giving it
+	// up, came within minutes from the same person: they cancel out.
+	if kinds[issue.EventStatus] != 1 || kinds[issue.EventLabelAdded] != 1 || kinds[issue.EventLabelRemove] != 0 || kinds[issue.EventAssignee] != 0 {
 		t.Errorf("activity: %v", kinds)
 	}
 
@@ -256,5 +261,59 @@ func TestIssueOrder(t *testing.T) {
 	}
 	if _, err := w.UpdateIssue(ctx, "secret", 3, IssueUpdate{Status: ptr("done"), After: ptr("top")}); err != nil {
 		t.Error(err)
+	}
+}
+
+// Back-and-forth changes by one person within minutes leave one entry, or
+// none; someone else's change, or one after the window, is its own.
+func TestIssueActivityCollapses(t *testing.T) {
+	f := newFixture(t)
+	ctx := f.ctx
+	w := f.as(f.writer)
+	if _, err := w.CreateIssue(ctx, "secret", IssueCreate{Title: "Undo me"}); err != nil {
+		t.Fatal(err)
+	}
+	update := func(l *Local, u IssueUpdate) {
+		t.Helper()
+		if _, err := l.UpdateIssue(ctx, "secret", 1, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	activity := func() []IssueEvent {
+		t.Helper()
+		d, err := w.Issue(ctx, "secret", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Activity[1:] // after "created"
+	}
+
+	// Changed and put back, as undo does: both go.
+	update(w, IssueUpdate{Status: ptr("in_progress")})
+	update(w, IssueUpdate{Status: ptr("todo")})
+	update(w, IssueUpdate{AddLabels: []string{"bug"}})
+	update(w, IssueUpdate{RemoveLabels: []string{"bug"}})
+	if a := activity(); len(a) != 0 {
+		t.Errorf("after undoing: %+v", a)
+	}
+	// Changed twice: one entry from the first value to the last.
+	update(w, IssueUpdate{Priority: ptr("high")})
+	update(w, IssueUpdate{Priority: ptr("urgent")})
+	if a := activity(); len(a) != 1 || a[0].Kind != issue.EventPriority || a[0].From != "none" || a[0].To != "urgent" {
+		t.Errorf("after two changes: %+v", a)
+	}
+	// Someone else's change to the same field stays apart.
+	update(f.as(f.owner), IssueUpdate{Priority: ptr("none")})
+	if a := activity(); len(a) != 2 || a[1].Actor != "owner" {
+		t.Errorf("another person's change: %+v", a)
+	}
+	// So does a change after the window.
+	update(w, IssueUpdate{Status: ptr("in_review")})
+	if _, err := db.FromContext(ctx).ExecContext(ctx, `UPDATE issue_events SET created_at = datetime('now', '-6 minutes')`); err != nil {
+		t.Fatal(err)
+	}
+	update(w, IssueUpdate{Status: ptr("todo")})
+	if a := activity(); len(a) != 4 || a[2].Kind != issue.EventStatus || a[3].From != issue.InReview || a[3].To != issue.Todo {
+		t.Errorf("after the window: %+v", a)
 	}
 }
