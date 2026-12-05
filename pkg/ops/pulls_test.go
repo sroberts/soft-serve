@@ -391,3 +391,38 @@ func TestPullMergedByPush(t *testing.T) {
 		}
 	}
 }
+
+// Opening, commenting on, reviewing and merging a request are each
+// recorded, with the request as the target.
+func TestPullChangesAudited(t *testing.T) {
+	f := newFixture(t)
+	ctx := f.ctx
+	w := newWork(t, f, "secret", map[string]string{"a.txt": "one\n"})
+	w.git("checkout", "-q", "-b", "audit-me")
+	w.commit("Change a", map[string]string{"a.txt": "two\n"})
+	w.push("audit-me")
+
+	p, err := f.as(f.writer).OpenPull(ctx, "secret", PullCreate{Head: "audit-me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.as(f.writer).AddPullComment(ctx, "secret", p.Number, PullCommentInput{Body: "Looks fine."}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.as(f.owner).ReviewPull(ctx, "secret", p.Number, PullReviewInput{State: "approve"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.as(f.owner).MergePull(ctx, "secret", p.Number, PullMerge{Method: "squash", DeleteBranch: true}); err != nil {
+		t.Fatal(err)
+	}
+	target := issueTarget("secret", p.Number)
+	want := map[string]string{"pull.open": "writer", "pull.comment.create": "writer", "pull.review": "owner", "pull.merge": "owner"}
+	for _, e := range f.auditLog(t) {
+		if who, ok := want[e.Action]; ok && e.Target == target && e.Username == who {
+			delete(want, e.Action)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("not recorded: %v", want)
+	}
+}

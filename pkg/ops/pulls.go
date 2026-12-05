@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -687,7 +688,14 @@ func (l *Local) links(ctx context.Context, h db.Handler, r proto.Repository, p p
 }
 
 // OpenPull implements PullService.
-func (l *Local) OpenPull(ctx context.Context, name string, c PullCreate) (Pull, error) {
+func (l *Local) OpenPull(ctx context.Context, name string, c PullCreate) (ret Pull, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		l.audited(ctx, err, "pull.open", issueTarget(ret.Repo, ret.Number), strings.TrimSpace(c.Head+" -> "+c.Base+" "+ret.Title))
+	}()
+
 	ctx = l.withUser(ctx)
 	r, _, err := l.pullRepo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -806,7 +814,12 @@ func (l *Local) pullFor(ctx context.Context, name string, number int64, need acc
 }
 
 // UpdatePull implements PullService.
-func (l *Local) UpdatePull(ctx context.Context, name string, number int64, u PullUpdate) (Pull, error) {
+func (l *Local) UpdatePull(ctx context.Context, name string, number int64, u PullUpdate) (ret Pull, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "pull.update", issueTarget(name, number), changes(u)) }()
+
 	ctx = l.withUser(ctx)
 	r, _, p, err := l.pullFor(ctx, name, number, access.ReadWriteAccess)
 	if err != nil {
@@ -919,7 +932,14 @@ func (l *Local) UpdatePull(ctx context.Context, name string, number int64, u Pul
 }
 
 // AddPullComment implements PullService.
-func (l *Local) AddPullComment(ctx context.Context, name string, number int64, in PullCommentInput) (PullComment, error) {
+func (l *Local) AddPullComment(ctx context.Context, name string, number int64, in PullCommentInput) (ret PullComment, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		l.audited(ctx, err, "pull.comment.create", issueTarget(name, number), "comment "+strconv.FormatInt(ret.ID, 10))
+	}()
+
 	ctx = l.withUser(ctx)
 	if l.actor.User == nil {
 		return PullComment{}, proto.ErrUnauthorized
@@ -989,7 +1009,14 @@ func (l *Local) ownPullComment(ctx context.Context, name string, number, id int6
 }
 
 // UpdatePullComment implements PullService.
-func (l *Local) UpdatePullComment(ctx context.Context, name string, number, id int64, body string) (PullComment, error) {
+func (l *Local) UpdatePullComment(ctx context.Context, name string, number, id int64, body string) (ret PullComment, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		l.audited(ctx, err, "pull.comment.update", issueTarget(name, number), "comment "+strconv.FormatInt(id, 10))
+	}()
+
 	ctx = l.withUser(ctx)
 	c, err := l.ownPullComment(ctx, name, number, id)
 	if err != nil {
@@ -1014,7 +1041,14 @@ func (l *Local) UpdatePullComment(ctx context.Context, name string, number, id i
 }
 
 // DeletePullComment implements PullService.
-func (l *Local) DeletePullComment(ctx context.Context, name string, number, id int64) error {
+func (l *Local) DeletePullComment(ctx context.Context, name string, number, id int64) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() {
+		l.audited(ctx, err, "pull.comment.delete", issueTarget(name, number), "comment "+strconv.FormatInt(id, 10))
+	}()
+
 	ctx = l.withUser(ctx)
 	c, err := l.ownPullComment(ctx, name, number, id)
 	if err != nil {
@@ -1024,7 +1058,12 @@ func (l *Local) DeletePullComment(ctx context.Context, name string, number, id i
 }
 
 // ReviewPull implements PullService.
-func (l *Local) ReviewPull(ctx context.Context, name string, number int64, in PullReviewInput) (PullReview, error) {
+func (l *Local) ReviewPull(ctx context.Context, name string, number int64, in PullReviewInput) (ret PullReview, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "pull.review", issueTarget(name, number), ret.State) }()
+
 	ctx = l.withUser(ctx)
 	r, _, p, err := l.pullFor(ctx, name, number, access.ReadWriteAccess)
 	if err != nil {
@@ -1067,7 +1106,18 @@ func (l *Local) ReviewPull(ctx context.Context, name string, number int64, in Pu
 }
 
 // MergePull implements PullService.
-func (l *Local) MergePull(ctx context.Context, name string, number int64, m PullMerge) (Pull, error) {
+func (l *Local) MergePull(ctx context.Context, name string, number int64, m PullMerge) (ret Pull, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		detail := m.Method
+		if m.DeleteBranch {
+			detail = strings.TrimSpace(detail + " delete-branch")
+		}
+		l.audited(ctx, err, "pull.merge", issueTarget(name, number), detail)
+	}()
+
 	ctx = l.withUser(ctx)
 	r, level, p, err := l.pullFor(ctx, name, number, access.ReadOnlyAccess)
 	if err != nil {
@@ -1196,7 +1246,14 @@ func (l *Local) PullSettings(ctx context.Context, name string) (PullSettings, er
 }
 
 // SetPullSettings implements PullService.
-func (l *Local) SetPullSettings(ctx context.Context, name string, s PullSettings) (PullSettings, error) {
+func (l *Local) SetPullSettings(ctx context.Context, name string, s PullSettings) (ret PullSettings, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() {
+		l.audited(ctx, err, "pull.settings.set", name, "required_approvals "+strconv.Itoa(s.RequiredApprovals))
+	}()
+
 	r, _, err := l.pullRepo(ctx, name, access.AdminAccess)
 	if err != nil {
 		return PullSettings{}, err

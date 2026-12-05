@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/db"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
@@ -283,6 +284,7 @@ func TestUIPulls(t *testing.T) {
 
 func TestMCPPulls(t *testing.T) {
 	f := newPullFixture(t)
+	config.FromContext(f.ctx).HTTP.MCPWrites = true
 	call := func(auth, name, args string) (bool, map[string]any, string) {
 		t.Helper()
 		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":` + args + `}}`

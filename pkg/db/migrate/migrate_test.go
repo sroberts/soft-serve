@@ -33,8 +33,11 @@ func TestWriteSafeguardsMigration(t *testing.T) {
 	if err := Migrate(ctx, dbx); err != nil {
 		t.Fatal(err)
 	}
-	if err := Rollback(ctx, dbx); err != nil {
-		t.Fatalf("rollback: %v", err)
+	// Roll back every migration after this one, then this one.
+	for range len(migrations) - writeSafeguardsVersion + 1 {
+		if err := Rollback(ctx, dbx); err != nil {
+			t.Fatalf("rollback: %v", err)
+		}
 	}
 	var n int
 	if err := dbx.GetContext(ctx, &n, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'audit_log'"); err != nil || n != 0 {
