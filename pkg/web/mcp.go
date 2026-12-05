@@ -7,7 +7,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/config"
+	"github.com/charmbracelet/soft-serve/pkg/proto"
 	"github.com/charmbracelet/soft-serve/pkg/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -25,7 +27,7 @@ func mcpHandler(v *outpostVerifier) http.Handler {
 	stream := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		b := newCallerBrowser(r, c, v)
-		return newMCPServer(b, c.outpostUser, cache)
+		return newMCPServer(b, c.outpostUser, cache, mcpWrites(r.Context(), c))
 	}, &mcp.StreamableHTTPOptions{
 		// Each request stands alone, so a restart loses nothing, and there
 		// is no session state for a portal that drops cookies to break.
@@ -49,8 +51,17 @@ func mcpHandler(v *outpostVerifier) http.Handler {
 			writeAPIError(w, http.StatusUnauthorized, "invalid credentials")
 			return
 		}
-		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
+		ctx := context.WithValue(r.Context(), callerKey{}, c)
+		ctx = audit.WithOrigin(ctx, audit.Origin{Interface: audit.MCP, Gateway: c.outpostUser})
+		h.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// mcpWrites reports whether the caller gets the tools that change things:
+// only when the server turns them on, and never for a read-only token.
+func mcpWrites(ctx context.Context, c caller) bool {
+	cfg := config.FromContext(ctx)
+	return cfg != nil && cfg.HTTP.MCPWrites && !proto.IsReadOnly(c.user)
 }
 
 const mcpInstructions = `The Git repositories on this Soft Serve server, and their issues.
@@ -59,6 +70,13 @@ may contain slashes. Every
 tool that takes a ref accepts a branch, a tag or a commit hash, and uses the
 default branch when it is left out. Files and patches longer than 1 MiB are
 cut off, and say so. The repository tools only read.` + issueToolsGuide
+
+// mcpReadOnlyNote ends the instructions when the tools that change things
+// are off.
+const mcpReadOnlyNote = `
+
+The tools that create and change issues are turned off for you on this
+server, so you can read but not change anything here.`
 
 func readOnly(title string) *mcp.ToolAnnotations {
 	f := false
@@ -167,9 +185,15 @@ type mcpError string
 
 func (e mcpError) Error() string { return string(e) }
 
-func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache) *mcp.Server {
+// newMCPServer is the MCP server for one caller. writes adds the tools
+// that change things.
+func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache, writes bool) *mcp.Server {
+	instructions := mcpInstructions
+	if !writes {
+		instructions += mcpReadOnlyNote
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "soft-serve", Title: b.cfg.Name, Version: version.Version}, &mcp.ServerOptions{
-		Instructions: mcpInstructions,
+		Instructions: instructions,
 		SchemaCache:  cache,
 	})
 
@@ -313,7 +337,7 @@ func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache) *mcp.S
 		return collaboratorList{Collaborators: cs}, err
 	}))
 
-	addIssueTools(s, b)
+	addIssueTools(s, b, writes)
 	return s
 }
 
