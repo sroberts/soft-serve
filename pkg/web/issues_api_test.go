@@ -28,7 +28,8 @@ func TestAPIIssues(t *testing.T) {
 		t.Errorf("created %+v", created)
 	}
 	d := decodeJSON[ops.IssueDetail](t, f.do(req{path: "/v1/repos/group/open/-/issues/1", auth: auth}).Body.Bytes())
-	if d.Title != "Clone URLs say localhost" || len(d.Activity) != 1 {
+	// Created, then the label it was created with.
+	if d.Title != "Clone URLs say localhost" || len(d.Activity) != 2 || d.Activity[1].Kind != "label_added" {
 		t.Errorf("detail %+v", d)
 	}
 	if w := f.do(req{path: "/v1/issues/ope-1", auth: auth}); w.Code != http.StatusOK {

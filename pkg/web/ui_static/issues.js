@@ -93,36 +93,103 @@
 
   // --- Menus: send in place ---
 
+  const fieldNames = { status: "Status", priority: "Priority", project: "Project", cycle: "Cycle", parent: "Parent", assignee: "Assignee" };
+
+  // reopen opens the menu at menuAt again after a refresh, with the focus
+  // on its box for value: the label menu stays open while labels are
+  // ticked, as a menu of boxes does.
+  const reopen = (menuAt, value) => {
+    const d = $$("details.qmenu")[menuAt];
+    if (!d) return;
+    d.dataset.refocus = value;
+    d.open = true;
+  };
+
+  // clearTyped empties a menu's text box once what was typed is saved, so
+  // the refresh doesn't carry it over as an unsent draft.
+  const clearTyped = (form) => {
+    for (const el of $$('input[type="text"]', form)) el.value = el.defaultValue;
+  };
+
+  // The label menu: each box adds or takes off its label at once; a name
+  // typed in the box below adds that label (or several, comma-separated).
+  const labelMenu = (form) => {
+    const action = form.action;
+    const send = async (fields, done, undo) => {
+      const where = focusOf(form);
+      try {
+        await post(action, fields);
+        clearTyped(form);
+        await refresh(where);
+        if (where.menuAt >= 0) reopen(where.menuAt, fields.add_label || fields.remove_label || "");
+        say(done, false, undo);
+      } catch (err) {
+        say(err.message, true);
+        await refresh(where);
+      }
+    };
+    for (const box of $$('input[type="checkbox"][name="labels"]', form)) {
+      box.addEventListener("change", () => {
+        const name = box.value;
+        const [op, back] = box.checked ? ["add_label", "remove_label"] : ["remove_label", "add_label"];
+        send({ [op]: name }, `${box.checked ? "Added" : "Took off"} the label ${name}.`, async () => {
+          try {
+            await post(action, { [back]: name });
+            await refresh();
+            say("Labels put back.");
+          } catch (err) {
+            say(err.message, true);
+          }
+        });
+      });
+    }
+    // With the boxes sending themselves, the button only adds what's typed.
+    const apply = $(".qapply", form);
+    if (apply) apply.textContent = "Add";
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const typed = $('input[name="new_label"]', form)?.value.trim();
+      if (!typed) return;
+      send({ new_label: typed }, `Added ${typed.includes(",") ? "the labels" : "the label"} ${typed}.`);
+    });
+  };
+
   const menus = () => {
     for (const form of $$(".qmenu form")) {
+      if (form.classList.contains("qchecks")) { labelMenu(form); continue; }
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = e.submitter;
+        const details = form.closest("details");
         const fields = new FormData(form);
         if (btn?.name) fields.set(btn.name, btn.value);
         fields.delete("back");
+        // What changes: the button's field, or the one typed in.
+        const name = btn?.name || $("input[name]:not([type=hidden])", form)?.name;
+        const value = fields.get(name);
         // Noted before the menu closes, which drops the focus.
         const where = focusOf(form);
         // What it was, so the change can be taken back.
-        const was = form.querySelector('[aria-current="true"]');
+        const was = details?.querySelector('[aria-current="true"]');
         const action = form.action;
-        form.closest("details")?.removeAttribute("open");
-        if (btn && was === btn) return;
+        details?.removeAttribute("open");
+        if (was && was.value === value) return;
         try {
           await post(action, fields);
+          clearTyped(form);
           await refresh(where);
-          const field = { status: "Status", priority: "Priority", project: "Project", cycle: "Cycle" }[btn?.name];
-          const label = btn?.querySelector("span")?.textContent.trim();
-          const undo = was && btn?.name ? async () => {
+          const field = fieldNames[name];
+          const label = btn?.name ? btn.querySelector("span")?.textContent.trim() : String(value).trim().toUpperCase();
+          const undo = was && name ? async () => {
             try {
-              await post(action, { [btn.name]: was.value });
+              await post(action, { [name]: was.value });
               await refresh(where);
               say(`${field || "Change"} put back.`);
             } catch (err) {
               say(err.message, true);
             }
           } : null;
-          say(label ? `${field ? field + " set" : "Set"} to ${label}.` : "Saved.", false, undo);
+          say(label ? `${field ? field + " set" : "Set"} to ${label}.` : `${field || "Change"} cleared.`, false, undo);
         } catch (err) {
           say(err.message, true);
         }
@@ -145,7 +212,10 @@
     const d = e.target;
     if (d.matches?.("details.qmenu") && d.open) {
       closeMenus(d);
-      (d.querySelector('[aria-current="true"]') || d.querySelector("button"))?.focus();
+      const again = d.dataset.refocus;
+      delete d.dataset.refocus;
+      const box = again && $$('input[type="checkbox"]', d).find((b) => b.value === again);
+      (box || d.querySelector('[aria-current="true"]') || d.querySelector('button, input:not([type="hidden"])'))?.focus();
     }
     // The shortcut list, closed by its own button, goes away entirely.
     if (d.id === "shortcuts" && !d.open && d.classList.contains("floating")) showHelp(false);
@@ -155,17 +225,18 @@
   });
 
   // Arrow keys move through an open menu, and a digit picks the option
-  // with that number.
+  // with that number. In a box being typed in, keys are for typing.
   document.addEventListener("keydown", (e) => {
     const menu = e.target.closest?.("details.qmenu[open]");
     if (!menu) return;
-    if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const inText = e.target.matches?.('input[type="text"]');
+    if (/^[0-9]$/.test(e.key) && !inText && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const pick = $$("button", menu).find((b) => b.querySelector(".qkey")?.textContent === e.key);
       if (pick) { pick.click(); e.preventDefault(); }
       return;
     }
     if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-    const items = $$("button", menu);
+    const items = $$('button.qitem, input:not([type="hidden"])', menu);
     const i = items.indexOf(document.activeElement);
     const next = items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length];
     next?.focus();
@@ -346,18 +417,15 @@
         break;
       }
       case "s":
-      case "p": {
-        const which = e.key === "s" ? ".istat" : ".ipri";
+      case "p":
+      case "l":
+      case "a": {
+        // l and a are only on an issue's page; s and p on rows too.
+        const which = { s: ".istat", p: ".ipri", l: ".ilabels", a: ".iassign" }[e.key];
         // The chosen row's menu, or on an issue's page, its own.
         const menu = focused?.querySelector(`details.qmenu > summary${which}`)?.parentElement
           || $(`.iprops details.qmenu > summary${which}`)?.parentElement;
         if (menu) { menu.open = true; break; }
-        return;
-      }
-      case "a": {
-        const props = $("details.editprops");
-        const field = $('details.editprops input[name="assignee"]');
-        if (props && field) { props.open = true; field.focus(); break; }
         return;
       }
       case "e": {
