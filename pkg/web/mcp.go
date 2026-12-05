@@ -64,18 +64,18 @@ func mcpWrites(ctx context.Context, c caller) bool {
 	return cfg != nil && cfg.HTTP.MCPWrites && !proto.IsReadOnly(c.user)
 }
 
-const mcpInstructions = `The Git repositories on this Soft Serve server, and their issues.
+const mcpInstructions = `The Git repositories on this Soft Serve server, their issues and pull requests.
 Start with list_repositories, or search_code inside one. A repository name
 may contain slashes. Every
 tool that takes a ref accepts a branch, a tag or a commit hash, and uses the
 default branch when it is left out. Files and patches longer than 1 MiB are
-cut off, and say so. The repository tools only read.` + issueToolsGuide
+cut off, and say so. The repository tools only read.` + issueToolsGuide + pullToolsGuide
 
 // mcpReadOnlyNote ends the instructions when the tools that change things
 // are off.
 const mcpReadOnlyNote = `
 
-The tools that create and change issues are turned off for you on this
+The tools that create and change issues and pull requests are turned off for you on this
 server, so you can read but not change anything here.`
 
 func readOnly(title string) *mcp.ToolAnnotations {
@@ -338,6 +338,7 @@ func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache, writes
 	}))
 
 	addIssueTools(s, b, writes)
+	addPullTools(s, b, writes)
 	return s
 }
 

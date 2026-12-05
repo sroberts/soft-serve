@@ -147,6 +147,9 @@ type RepoInfo struct {
 	MirrorAutoSync *bool `json:"mirror_auto_sync,omitempty"`
 	// LastCommit is the newest commit on any branch, and its branch.
 	LastCommit *LatestCommit `json:"last_commit,omitempty"`
+	// OpenPulls counts open and draft pull requests, for the tab. Only the
+	// pages fill it in.
+	OpenPulls int `json:"-"`
 }
 
 // CloneURLs are the ways to clone a repository.

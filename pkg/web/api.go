@@ -68,6 +68,11 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serveIssuesByID(w, r, svc, c.user == nil, strings.Trim(rest, "/"))
 		return
 	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/pulls"); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		svc := ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user))
+		servePullsByID(w, r, svc, c.user == nil, strings.Trim(rest, "/"))
+		return
+	}
 	if serveAdmin(w, r, ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user)), c.user == nil) {
 		return
 	}

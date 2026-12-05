@@ -547,6 +547,13 @@ func (h uiHandler) issuePage(w http.ResponseWriter, r *http.Request, b *browser,
 	}
 	d, err := h.issueDetail(r, b, p, n)
 	if err != nil {
+		// ICE-13 may be a pull request: they share the numbers.
+		if ops.IsNotFound(err) {
+			if _, perr := b.service().Pull(r.Context(), p.Repo.Name, n); perr == nil {
+				http.Redirect(w, r, pullURL(p.Repo.Name, n), http.StatusFound)
+				return
+			}
+		}
 		h.opsFail(w, r, b, p, err)
 		return
 	}

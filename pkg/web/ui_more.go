@@ -14,6 +14,7 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/ops"
 )
 
 // Pages for blame, comparing, searching and access, and the Atom feed.
@@ -109,6 +110,11 @@ type compareData struct {
 	Result     *Compare
 	Diff       diffView
 	Err        string
+	// OpenPull opens a pull request from head into base, when both are
+	// branches, head has something new, and the viewer can write;
+	// ExistingPull is the open one that already asks for it.
+	OpenPull     string
+	ExistingPull *ops.Pull
 }
 
 func (h uiHandler) compare(w http.ResponseWriter, r *http.Request, b *browser, p page, base, head string) {
@@ -135,6 +141,7 @@ func (h uiHandler) compare(w http.ResponseWriter, r *http.Request, b *browser, p
 	case err == nil:
 		d.Result = &c
 		d.Diff = newDiffView(r.URL.Path, keep(q, "base", "head", "view", "w", "path"), c.Files, c.Patch, c.PatchTruncated)
+		h.comparePull(r, b, p, &d)
 		p.Title = c.Base + "..." + c.Head + " · " + p.Repo.Name
 	case statusFor(err) == http.StatusInternalServerError:
 		h.fail(w, r, p, err)
@@ -149,6 +156,29 @@ func (h uiHandler) compare(w http.ResponseWriter, r *http.Request, b *browser, p
 	}
 	p.Data = d
 	h.render(w, r, "compare", p)
+}
+
+// comparePull offers to open a pull request for a comparison of two
+// branches, or points at the one that's open.
+func (h uiHandler) comparePull(r *http.Request, b *browser, p page, d *compareData) {
+	c := d.Result
+	if c.MergeBase == c.HeadCommit || c.Base == c.Head {
+		return
+	}
+	isBranch := func(name string) bool {
+		return slices.ContainsFunc(d.Refs.Branches, func(ri RefInfo) bool { return ri.Name == name })
+	}
+	if !isBranch(c.Base) || !isBranch(c.Head) {
+		return
+	}
+	l, err := b.service().ListPulls(r.Context(), ops.PullQuery{Repo: p.Repo.Name, Base: c.Base, Head: c.Head, Limit: 1})
+	if err == nil && len(l.PullRequests) > 0 {
+		d.ExistingPull = &l.PullRequests[0]
+		return
+	}
+	if b.user != nil && canWrite(p.Repo.Access) && !p.Repo.Mirror {
+		d.OpenPull = repoURL(p.Repo.Name, "pulls/new", "", "") + "?" + url.Values{"base": {c.Base}, "head": {c.Head}}.Encode()
+	}
 }
 
 type searchData struct {

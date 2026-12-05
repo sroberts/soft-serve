@@ -694,7 +694,7 @@ func TestMCP(t *testing.T) {
 	// With the default config, nothing that changes anything is offered.
 	_, out := call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
 	tools, _ := out["result"].(map[string]any)["tools"].([]any)
-	is.Equal(len(tools), 16+len(issueReadToolNames))
+	is.Equal(len(tools), 16+len(issueReadToolNames)+len(pullReadToolNames))
 	for _, tl := range tools {
 		ann := tl.(map[string]any)["annotations"].(map[string]any)
 		is.Equal(ann["readOnlyHint"], true)
@@ -703,19 +703,21 @@ func TestMCP(t *testing.T) {
 	config.FromContext(f.ctx).HTTP.MCPWrites = true
 	_, out = call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
 	tools, _ = out["result"].(map[string]any)["tools"].([]any)
-	is.Equal(len(tools), 16+len(issueReadToolNames)+len(issueWriteToolNames))
-	// Only the issue tools that change something are marked so; deleting
-	// is the one destructive tool.
+	is.Equal(len(tools), 16+len(issueReadToolNames)+len(issueWriteToolNames)+len(pullReadToolNames)+len(pullWriteToolNames))
+	// Only the issue and pull request tools that change something are
+	// marked so; deleting an issue and merging are the destructive ones.
 	writes := map[string]bool{
 		"create_issue": true, "update_issue": true, "comment_on_issue": true, "edit_issue_comment": true, "create_issue_label": true, "delete_issue": true,
 		"create_issue_project": true, "update_issue_project": true, "create_issue_cycle": true, "update_issue_cycle": true,
+		"open_pull_request": true, "update_pull_request": true, "comment_on_pull_request": true, "edit_pull_request_comment": true,
+		"review_pull_request": true, "merge_pull_request": true,
 	}
 	for _, tl := range tools {
 		name := tl.(map[string]any)["name"].(string)
 		ann := tl.(map[string]any)["annotations"].(map[string]any)
 		ro, _ := ann["readOnlyHint"].(bool)
 		is.Equal(ro, !writes[name])
-		is.Equal(ann["destructiveHint"], name == "delete_issue")
+		is.Equal(ann["destructiveHint"], name == "delete_issue" || name == "merge_pull_request")
 	}
 
 	res := tool("read_file", `{"repo":"group/open","path":"src/main.go"}`, nil)

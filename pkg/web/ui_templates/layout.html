@@ -113,6 +113,7 @@
     <a href="{{repoURL .Repo.Name "" .Ref ""}}"{{if eq .Tab "files"}} aria-current="page"{{end}}>{{icon "folder"}}Files</a>
     <a href="{{repoURL .Repo.Name "commits" .Ref ""}}"{{if eq .Tab "commits"}} aria-current="page"{{end}}>{{icon "commit"}}Commits</a>
     <a href="{{repoURL .Repo.Name "issues" "" ""}}"{{if eq .Tab "issues"}} aria-current="page"{{end}}>{{icon "issue"}}Issues</a>
+    <a href="{{repoURL .Repo.Name "pulls" "" ""}}"{{if eq .Tab "pulls"}} aria-current="page"{{end}}>{{icon "pull"}}Pull requests{{with .Repo.OpenPulls}} <span class="tabcount">{{.}}<span class="visually-hidden"> open</span></span>{{end}}</a>
     <a href="{{repoURL .Repo.Name "refs" "" ""}}"{{if eq .Tab "refs"}} aria-current="page"{{end}}>{{icon "branch"}}Branches &amp; tags</a>
     <a href="{{repoURL .Repo.Name "compare" "" ""}}"{{if eq .Tab "compare"}} aria-current="page"{{end}}>{{icon "compare"}}Compare</a>
     <a href="{{repoURL .Repo.Name "search" .Ref ""}}"{{if eq .Tab "search"}} aria-current="page"{{end}}>{{icon "search"}}Search</a>

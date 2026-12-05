@@ -283,6 +283,8 @@
 <p class="empty"><code>{{.Head}}</code> has nothing that <code>{{.Base}}</code> doesn't.</p>
 {{else}}
 <p class="summaryline">{{.TotalCommits}} commit{{if ne .TotalCommits 1}}s{{end}} and {{len .Files}} changed file{{if ne (len .Files) 1}}s{{end}} since <code>{{.Head}}</code> branched from <code>{{.Base}}</code> at <a href="{{repoURL $.Repo.Name (printf "commit/%s" .MergeBase) "" ""}}" class="sha">{{short .MergeBase}}</a>.</p>
+{{with $.Data.OpenPull}}<p class="compareopen"><a class="button" href="{{.}}">{{icon "pull"}}Open a pull request</a></p>{{end}}
+{{with $.Data.ExistingPull}}<p class="compareopen note"><a class="crumbid" href="{{pullURL .Repo .Number}}">{{.ID}}</a> already asks to merge these.</p>{{end}}
 <ol class="commits">
   {{range .Commits}}
   <li>
