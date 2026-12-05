@@ -470,13 +470,16 @@ func TestViewContent(t *testing.T) {
 	get("/v1/repos/group/open", &repo)
 	is.Equal(repo.DefaultBranch, "main")
 	is.Equal(repo.Description, "An open one")
-	// Behind the gateway git over HTTPS can't authenticate, so only SSH is
-	// offered; without it, HTTPS is.
-	is.Equal(repo.Clone.HTTPS, "")
+	// Behind the gateway, git over HTTPS sends an Outpost access token, and
+	// the clone URLs say how; without it, no setup is needed.
+	is.Equal(repo.Clone.HTTPS, "http://"+viewHost+"/group/open.git")
+	is.Equal(repo.Clone.HTTPSSetup, `git config --global http.http://`+viewHost+`/.extraHeader "Outpost-Token: <your token>"`)
 	direct := &viewFixture{handler: newRouter(f.ctx, nil)}
 	w := direct.do(req{path: "/v1/repos/group/open"})
+	repo = RepoInfo{}
 	is.NoErr(json.Unmarshal(w.Body.Bytes(), &repo))
 	is.Equal(repo.Clone.HTTPS, "http://"+viewHost+"/group/open.git")
+	is.Equal(repo.Clone.HTTPSSetup, "")
 
 	var tree Tree
 	get("/v1/repos/group/open/-/tree?path=src", &tree)

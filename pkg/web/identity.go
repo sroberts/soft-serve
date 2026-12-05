@@ -41,24 +41,45 @@ var errBadCredentials = errors.New("invalid credentials")
 // Soft Serve presents no login of its own on these pages.
 func identifyCaller(r *http.Request, v *outpostVerifier) (caller, error) {
 	ctx := r.Context()
-	if h := r.Header.Get("Authorization"); h != "" && !isOutpostToken(h) {
+	if hasSoftServeCredentials(r) {
 		user, err := parseAuthHdr(r, "")
 		if err != nil || user == nil {
 			return caller{}, errBadCredentials
 		}
 		return caller{user: user}, nil
 	}
-	if v == nil {
+	id, ok := gatewayIdentity(r, v)
+	if !ok {
 		return caller{}, nil
+	}
+	return caller{user: softServeUser(ctx, id.name), outpostUser: id.name, outpostEmail: id.email}, nil
+}
+
+// gatewayIdentity is the caller's verified Outpost identity, when the gateway
+// fronts us (v isn't nil) and the request carries one. A token that fails to
+// verify is logged and treated as none: the gateway removes any
+// X-Outpost-Identity it didn't set, so a bad one is from a neighbour on this
+// machine, not a client with the wrong credentials.
+func gatewayIdentity(r *http.Request, v *outpostVerifier) (outpostIdentity, bool) {
+	if v == nil {
+		return outpostIdentity{}, false
 	}
 	id, err := v.verifyIdentity(r)
 	if err != nil {
 		if !errors.Is(err, errNoIdentity) {
-			log.FromContext(ctx).Warn("ignoring outpost identity", "err", err)
+			log.FromContext(r.Context()).Warn("ignoring outpost identity", "err", err)
 		}
-		return caller{}, nil
+		return outpostIdentity{}, false
 	}
-	return caller{user: softServeUser(ctx, id.name), outpostUser: id.name, outpostEmail: id.email}, nil
+	return id, true
+}
+
+// hasSoftServeCredentials reports whether the request carries credentials
+// in Authorization that are ours to check. Outpost access tokens are not:
+// the gateway removes them, and they never name a Soft Serve user.
+func hasSoftServeCredentials(r *http.Request) bool {
+	h := r.Header.Get("Authorization")
+	return h != "" && !isOutpostToken(h)
 }
 
 // isOutpostToken reports whether an Authorization header holds an Outpost
@@ -77,15 +98,17 @@ func softServeUser(ctx context.Context, name string) proto.User {
 	return u
 }
 
-// cloneBase is where HTTPS clone URLs point, or "" for none. Behind the
-// Outpost gateway, git over HTTPS can't authenticate: the gateway wants its
-// own login, and Soft Serve's git endpoints don't take Outpost's identity.
-// So no HTTPS clone URL is offered there; SSH is the way in.
-func cloneBase(r *http.Request, v *outpostVerifier) string {
+// newCallerBrowser is the browser for a web, REST or MCP request: HTTPS clone
+// URLs at the address the caller reached us at, and behind the gateway, the
+// Outpost app name an access token for git has to reach.
+func newCallerBrowser(r *http.Request, c caller, v *outpostVerifier) *browser {
+	ctx := r.Context()
+	b := newBrowser(ctx, c.user, baseURL(r), sshURL(config.FromContext(ctx), r))
+	b.owner = ownerFor(ctx, c.outpostEmail)
 	if v != nil {
-		return ""
+		b.outpostApp = v.service
 	}
-	return baseURL(r)
+	return b
 }
 
 // baseURL is the scheme and host the caller reached us at. Behind Outpost

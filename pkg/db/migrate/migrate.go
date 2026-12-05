@@ -29,34 +29,13 @@ type Migrations struct {
 	Version int64  `db:"version"`
 }
 
-func (Migrations) schema(driverName string) string {
-	switch driverName {
-	case "sqlite3", "sqlite":
-		return `CREATE TABLE IF NOT EXISTS migrations (
-				id INTEGER PRIMARY KEY AUTOINCREMENT,
-				name TEXT NOT NULL,
-				version INTEGER NOT NULL UNIQUE
-			);
-		`
-	case "postgres":
-		return `CREATE TABLE IF NOT EXISTS migrations (
-			id SERIAL PRIMARY KEY,
-			name TEXT NOT NULL,
-			version INTEGER NOT NULL UNIQUE
-		);
+func (Migrations) schema() string {
+	return `CREATE TABLE IF NOT EXISTS migrations (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		version INTEGER NOT NULL UNIQUE
+	);
 	`
-	case "mysql":
-		return `CREATE TABLE IF NOT EXISTS migrations (
-			id INT NOT NULL AUTO_INCREMENT,
-			name TEXT NOT NULL,
-			version INT NOT NULL,
-			UNIQUE (version),
-			PRIMARY KEY (id)
-		);
-	`
-	default:
-		panic("unknown driver")
-	}
 }
 
 // Migrate runs the migrations.
@@ -64,7 +43,7 @@ func Migrate(ctx context.Context, dbx *db.DB) error {
 	logger := log.FromContext(ctx).WithPrefix("migrate")
 	return dbx.TransactionContext(ctx, func(tx *db.Tx) error {
 		if !hasTable(tx, "migrations") {
-			if _, err := tx.ExecContext(ctx, Migrations{}.schema(tx.DriverName())); err != nil {
+			if _, err := tx.ExecContext(ctx, Migrations{}.schema()); err != nil {
 				return err
 			}
 		}
@@ -125,18 +104,7 @@ func Rollback(ctx context.Context, dbx *db.DB) error {
 }
 
 func hasTable(tx *db.Tx, tableName string) bool {
-	var query string
-	switch tx.DriverName() {
-	case "sqlite3", "sqlite":
-		query = "SELECT name FROM sqlite_master WHERE type='table' AND name=?"
-	case "postgres":
-		fallthrough
-	case "mysql":
-		query = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?"
-	}
-
-	query = tx.Rebind(query)
 	var name string
-	err := tx.Get(&name, query, tableName)
+	err := tx.Get(&name, "SELECT name FROM sqlite_master WHERE type='table' AND name=?", tableName)
 	return err == nil
 }
