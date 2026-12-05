@@ -182,8 +182,9 @@ func SetKey(ctx context.Context, h db.Handler, repoID int64, key string) error {
 	return wrap(err)
 }
 
-// nextNumber takes the next issue number for a repository.
-func nextNumber(ctx context.Context, h db.Handler, repoID int64) (int64, error) {
+// NextNumber takes the next number for a repository. Issues and pull
+// requests share it, so ICE-13 names one or the other, never both.
+func NextNumber(ctx context.Context, h db.Handler, repoID int64) (int64, error) {
 	var n int64
 	if err := h.GetContext(ctx, &n, h.Rebind(`UPDATE issue_trackers SET next_number = next_number + 1 WHERE repo_id = ? RETURNING next_number - 1`), repoID); err != nil {
 		return 0, wrap(err)
@@ -222,7 +223,7 @@ type New struct {
 
 // Create adds an issue with the repository's next number, and returns it.
 func Create(ctx context.Context, h db.Handler, repoID int64, n New) (Row, error) {
-	num, err := nextNumber(ctx, h, repoID)
+	num, err := NextNumber(ctx, h, repoID)
 	if err != nil {
 		return Row{}, err
 	}

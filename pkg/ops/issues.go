@@ -125,6 +125,8 @@ type IssueDetail struct {
 	Comments  []IssueComment `json:"comments"`
 	Activity  []IssueEvent   `json:"activity"`
 	Commits   []IssueCommit  `json:"commits"`
+	// PullRequests are the pull requests that mention it.
+	PullRequests []IssuePull `json:"pull_requests"`
 }
 
 // IssueComment is a comment on an issue.
@@ -674,7 +676,10 @@ func (l *Local) detail(ctx context.Context, h db.Handler, row issue.Row) (IssueD
 	if err != nil {
 		return IssueDetail{}, err
 	}
-	d := IssueDetail{Issue: one[0], SubIssues: []Issue{}, Comments: []IssueComment{}, Activity: []IssueEvent{}, Commits: []IssueCommit{}}
+	d := IssueDetail{Issue: one[0], SubIssues: []Issue{}, Comments: []IssueComment{}, Activity: []IssueEvent{}, Commits: []IssueCommit{}, PullRequests: []IssuePull{}}
+	if d.PullRequests, err = issuePulls(ctx, h, row.ID); err != nil {
+		return IssueDetail{}, err
+	}
 	kids, err := issue.Children(ctx, h, row.ID)
 	if err != nil {
 		return IssueDetail{}, err
