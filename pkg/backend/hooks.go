@@ -2,11 +2,14 @@ package backend
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
 
 	"github.com/charmbracelet/soft-serve/git"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/hooks"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
 	"github.com/charmbracelet/soft-serve/pkg/sshutils"
@@ -35,29 +38,12 @@ func (d *Backend) PreReceive(_ context.Context, _ io.Writer, _ io.Writer, repo s
 func (d *Backend) Update(ctx context.Context, _ io.Writer, _ io.Writer, repo string, arg hooks.HookArg) {
 	d.logger.Debug("update hook called", "repo", repo, "arg", arg)
 
-	// Find user
-	var user proto.User
-	if pubkey := os.Getenv("SOFT_SERVE_PUBLIC_KEY"); pubkey != "" {
-		pk, _, err := sshutils.ParseAuthorizedKey(pubkey)
-		if err != nil {
-			d.logger.Error("error parsing public key", "err", err)
-			return
-		}
-
-		user, err = d.UserByPublicKey(ctx, pk)
-		if err != nil {
-			d.logger.Error("error finding user from public key", "key", pubkey, "err", err)
-			return
-		}
-	} else if username := os.Getenv("SOFT_SERVE_USERNAME"); username != "" {
-		var err error
-		user, err = d.User(ctx, username)
-		if err != nil {
-			d.logger.Error("error finding user from username", "username", username, "err", err)
-			return
-		}
-	} else {
-		d.logger.Error("error finding user")
+	user, err := d.pusher(ctx)
+	// Every ref update is a change, whoever made it: an anonymous push
+	// (with anon-access read-write) is recorded too.
+	d.RecordChangeFrom(ctx, pushOrigin(), user, pushAction(arg), repo, pushDetail(arg))
+	if err != nil {
+		d.logger.Error("error finding user", "err", err)
 		return
 	}
 
@@ -86,6 +72,64 @@ func (d *Backend) Update(ctx context.Context, _ io.Writer, _ io.Writer, repo str
 	} else if err := webhook.SendEvent(ctx, wh); err != nil {
 		d.logger.Error("error sending push webhook", "err", err)
 	}
+}
+
+// pusher is the user making a push, from the environment the server gave
+// the hook: nil, with an error, when there is none.
+func (d *Backend) pusher(ctx context.Context) (proto.User, error) {
+	if pubkey := os.Getenv("SOFT_SERVE_PUBLIC_KEY"); pubkey != "" {
+		pk, _, err := sshutils.ParseAuthorizedKey(pubkey)
+		if err != nil {
+			return nil, fmt.Errorf("parse public key: %w", err)
+		}
+		u, err := d.UserByPublicKey(ctx, pk)
+		if err != nil {
+			return nil, fmt.Errorf("find user by public key: %w", err)
+		}
+		return u, nil
+	}
+	if username := os.Getenv("SOFT_SERVE_USERNAME"); username != "" {
+		u, err := d.User(ctx, username)
+		if err != nil {
+			return nil, fmt.Errorf("find user %q: %w", username, err)
+		}
+		return u, nil
+	}
+	return nil, errors.New("no user in the environment")
+}
+
+// pushOrigin is where a push came from. A server that predates the audit
+// variables only ran hooks for SSH and HTTP pushes; SSH is the one that
+// passes a public key.
+func pushOrigin() audit.Origin {
+	fallback := audit.HTTP
+	if os.Getenv("SOFT_SERVE_PUBLIC_KEY") != "" {
+		fallback = audit.SSH
+	}
+	return audit.FromEnviron(fallback)
+}
+
+// pushAction names a ref update for the audit log.
+func pushAction(arg hooks.HookArg) string {
+	switch {
+	case git.IsZeroHash(arg.OldSha):
+		return "ref.create"
+	case git.IsZeroHash(arg.NewSha):
+		return "ref.delete"
+	}
+	return "ref.update"
+}
+
+// pushDetail is the ref and the commits it moved between.
+func pushDetail(arg hooks.HookArg) string {
+	return fmt.Sprintf("%s %s..%s", arg.RefName, shortSha(arg.OldSha), shortSha(arg.NewSha))
+}
+
+func shortSha(s string) string {
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
 }
 
 // PostUpdate is called by the git post-update hook.

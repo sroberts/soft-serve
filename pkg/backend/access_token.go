@@ -10,14 +10,19 @@ import (
 	"github.com/charmbracelet/soft-serve/pkg/utils"
 )
 
-// CreateAccessToken creates an access token for user.
-func (b *Backend) CreateAccessToken(ctx context.Context, user proto.User, name string, expiresAt time.Time) (string, error) {
+// CreateAccessToken creates an access token for user. Without write, the
+// token can only read: see proto.IsReadOnly.
+func (b *Backend) CreateAccessToken(ctx context.Context, user proto.User, name string, expiresAt time.Time, write bool) (string, error) {
 	token := GenerateToken()
 	tokenHash := HashToken(token)
 	name = utils.Sanitize(name)
+	scope := proto.TokenScopeRead
+	if write {
+		scope = proto.TokenScopeWrite
+	}
 
 	if err := b.db.TransactionContext(ctx, func(tx *db.Tx) error {
-		_, err := b.store.CreateAccessToken(ctx, tx, name, user.ID(), tokenHash, expiresAt)
+		_, err := b.store.CreateAccessToken(ctx, tx, name, user.ID(), tokenHash, expiresAt, scope)
 		if err != nil {
 			return db.WrapError(err)
 		}
@@ -68,6 +73,7 @@ func (b *Backend) ListAccessTokens(ctx context.Context, user proto.User) ([]prot
 			TokenHash: t.Token,
 			UserID:    t.UserID,
 			CreatedAt: t.CreatedAt,
+			Write:     t.Scope == proto.TokenScopeWrite,
 		}
 		if t.ExpiresAt.Valid {
 			token.ExpiresAt = t.ExpiresAt.Time

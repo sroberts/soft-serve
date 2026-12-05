@@ -289,7 +289,8 @@ func opsStatus(err error, anonymous bool) int {
 			return http.StatusUnauthorized
 		}
 		return http.StatusForbidden
-	case errors.Is(err, proto.ErrExceedsAccessLevel):
+	case errors.Is(err, proto.ErrExceedsAccessLevel),
+		errors.Is(err, proto.ErrReadOnlyToken):
 		return http.StatusForbidden
 	case errors.Is(err, proto.ErrRepoNotFound),
 		errors.Is(err, proto.ErrUserNotFound),

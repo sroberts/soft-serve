@@ -162,14 +162,14 @@ func TestUIAccountTokens(t *testing.T) {
 	wantStatus(t, f.post("/-/me/tokens", auth, url.Values{"name": {" "}, "expires": {"7"}}), http.StatusBadRequest, "no name")
 
 	// An expired token is shown as one.
-	if _, err := f.be.CreateAccessToken(f.ctx, owner, "old", time.Now().Add(-time.Hour)); err != nil {
+	if _, err := f.be.CreateAccessToken(f.ctx, owner, "old", time.Now().Add(-time.Hour), true); err != nil {
 		t.Fatal(err)
 	}
 	has(t, f.do(req{path: "/-/me", auth: auth}), `<span class="badge bad">expired</span>`)
 
 	// Someone else's token is not found, and stays.
 	stranger, _ := f.be.User(f.ctx, "stranger")
-	if _, err := f.be.CreateAccessToken(f.ctx, stranger, "theirs", time.Time{}); err != nil {
+	if _, err := f.be.CreateAccessToken(f.ctx, stranger, "theirs", time.Time{}, true); err != nil {
 		t.Fatal(err)
 	}
 	theirs, _ := f.be.ListAccessTokens(f.ctx, stranger)

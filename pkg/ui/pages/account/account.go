@@ -41,6 +41,10 @@ var expiries = []struct {
 
 const dateFormat = "2006-01-02"
 
+// tokenAccess are the choices for what a new token can do. The first,
+// read-only, is the default.
+var tokenAccess = []string{"read-only", "read & write"}
+
 // loadedMsg is the account and its tokens, loaded.
 type loadedMsg struct {
 	acct   ops.Account
@@ -163,10 +167,11 @@ func (a *Account) newToken() tea.Cmd {
 	f := form.New(a.common, "New access token",
 		form.Text("name", "Name", "").Placeholder("what it is for"),
 		form.Choice("expires", "Expires", labels, "never"),
+		form.Choice("access", "Access", tokenAccess, tokenAccess[0]),
 	)
 	var tok ops.NewToken
 	return a.host.Open(f, func(f *form.Form) error {
-		opts := ops.CreateToken{Name: f.String("name")}
+		opts := ops.CreateToken{Name: f.String("name"), Write: f.Choice("access") == tokenAccess[1]}
 		for _, e := range expiries {
 			if e.label == f.Choice("expires") && e.days > 0 {
 				t := time.Now().AddDate(0, 0, e.days)
@@ -342,8 +347,12 @@ func (a *Account) View() string {
 		case t.ExpiresAt != nil:
 			exp = t.ExpiresAt.Local().Format(dateFormat)
 		}
-		row := fmt.Sprintf("%-4d %-24s %s  %-10s", t.ID,
-			common.TruncateString(t.Name, 24), t.CreatedAt.Local().Format(dateFormat), exp)
+		scope := "read-only"
+		if t.Write {
+			scope = "read-write"
+		}
+		row := fmt.Sprintf("%-4d %-24s %s  %-10s %s", t.ID,
+			common.TruncateString(t.Name, 24), t.CreatedAt.Local().Format(dateFormat), exp, scope)
 		add(len(a.acct.PublicKeys)+i, common.TruncateString(row, width))
 	}
 	if a.flash != "" {
@@ -389,7 +398,11 @@ func (a *Account) tokenView() string {
 	b.WriteString(st.Title.Render(fmt.Sprintf("New access token %q", t.Name)) + "\n")
 	b.WriteString(st.Error.Render("Copy it now: it will not be shown again.") + "\n\n")
 	b.WriteString(t.Token + "\n\n")
-	b.WriteString(st.Hint.Render(fmt.Sprintf("Token %d, %s. Use it as the password over HTTP.", t.ID, exp)) + "\n")
+	scope := "read-only"
+	if t.Write {
+		scope = "with write access"
+	}
+	b.WriteString(st.Hint.Render(fmt.Sprintf("Token %d, %s, %s. Use it as the password over HTTP.", t.ID, scope, exp)) + "\n")
 	b.WriteString(st.Hint.Render("Press enter when you have copied it."))
 	return b.String()
 }

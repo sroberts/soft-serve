@@ -111,7 +111,7 @@ func newViewFixture(t *testing.T) *viewFixture {
 	is.NoErr(err)
 	_, err = be.CreateUser(ctx, "stranger", proto.UserOptions{})
 	is.NoErr(err)
-	tok, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour))
+	tok, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour), true)
 	is.NoErr(err)
 
 	pushFiles(t, filepath.Join(config.FromContext(ctx).DataPath, "repos", "group/open.git"), map[string]string{

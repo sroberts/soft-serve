@@ -21,13 +21,14 @@ func TokenCommand() *cobra.Command {
 	}
 
 	var createExpiresIn string
+	var createWrite bool
 	createCmd := &cobra.Command{
 		Use:   "create NAME",
 		Short: "Create a new access token",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			opts := ops.CreateToken{Name: strings.Join(args, " ")}
+			opts := ops.CreateToken{Name: strings.Join(args, " "), Write: createWrite}
 
 			var expiresAt time.Time
 			var expiresIn time.Duration
@@ -47,7 +48,10 @@ func TokenCommand() *cobra.Command {
 				return err
 			}
 
-			notice := "Access token created"
+			notice := "Access token created, read-only"
+			if createWrite {
+				notice = "Access token created, with write access"
+			}
 			if expiresIn != 0 {
 				notice += " (expires in " + humanize.Time(expiresAt) + ")"
 			}
@@ -60,6 +64,7 @@ func TokenCommand() *cobra.Command {
 	}
 
 	createCmd.Flags().StringVar(&createExpiresIn, "expires-in", "", "Token expiration time (e.g. 1y, 3mo, 2w, 5d4h, 1h30m)")
+	createCmd.Flags().BoolVar(&createWrite, "write", false, "Let the token change things (push, create, edit); without it, the token can only read")
 
 	listCmd := &cobra.Command{
 		Use:     "list",
@@ -79,7 +84,7 @@ func TokenCommand() *cobra.Command {
 			}
 
 			now := time.Now()
-			table := table.New().Headers("ID", "Name", "Created At", "Expires In")
+			table := table.New().Headers("ID", "Name", "Access", "Created At", "Expires In")
 			for _, token := range tokens {
 				expiresAt := "-"
 				if token.ExpiresAt != nil {
@@ -90,8 +95,13 @@ func TokenCommand() *cobra.Command {
 					}
 				}
 
+				scope := "read-only"
+				if token.Write {
+					scope = "read-write"
+				}
 				table = table.Row(strconv.FormatInt(token.ID, 10),
 					token.Name,
+					scope,
 					humanize.Time(token.CreatedAt),
 					expiresAt,
 				)
