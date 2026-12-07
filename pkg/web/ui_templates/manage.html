@@ -23,15 +23,17 @@
   </fieldset>
   <fieldset>
     <legend>Repository</legend>
-    <label class="field">Name <span class="hint">letters, numbers, <code>-</code> <code>_</code> <code>.</code>, and <code>/</code> for groups</span>
-      <input type="text" name="name" value="{{.Name}}" required maxlength="200" autocomplete="off" spellcheck="false" autofocus>
+    {{/* Not required in the markup: a fork or mirror may leave it empty to take the remote's. The server asks for one when starting empty. */}}
+    <label class="field">Name <span class="hint">letters, numbers, <code>-</code> <code>_</code> <code>.</code>, and <code>/</code> for groups<span class="importonly">; leave empty to use the remote's</span></span>
+      <input type="text" name="name" value="{{.Name}}" maxlength="200" autocomplete="off" spellcheck="false" autofocus>
     </label>
-    <label class="field">Project name <span class="hint">optional</span>
+    <label class="field notmirror">Project name <span class="hint">optional<span class="importonly">; empty copies the remote's</span></span>
       <input type="text" name="project_name" value="{{.ProjectName}}" maxlength="200">
     </label>
-    <label class="field">Description <span class="hint">optional</span>
+    <label class="field notmirror">Description <span class="hint">optional<span class="importonly">; empty copies the remote's</span></span>
       <input type="text" name="description" value="{{.Description}}" maxlength="500">
     </label>
+    <p class="note mirroronly">A mirror copies its project name and description from the remote, and keeps them in step each time it syncs.</p>
     <label class="check"><input type="checkbox" name="private"{{if .Private}} checked{{end}}> <span>Private: only collaborators and admins can see it</span></label>
     <label class="check"><input type="checkbox" name="hidden"{{if .Hidden}} checked{{end}}> <span>Hidden: left out of repository lists</span></label>
   </fieldset>
@@ -49,10 +51,10 @@
 <form class="manage" method="post" action="{{repoURL $r.Name "settings" "" ""}}">
   <fieldset>
     <legend>General</legend>
-    <label class="field">Project name
+    <label class="field">Project name{{if $r.Mirror}} <span class="hint">replaced by the remote's on each sync, when it has one</span>{{end}}
       <input type="text" name="project_name" value="{{$r.ProjectName}}" maxlength="200">
     </label>
-    <label class="field">Description
+    <label class="field">Description{{if $r.Mirror}} <span class="hint">replaced by the remote's on each sync, when its host reports one</span>{{end}}
       <input type="text" name="description" value="{{$r.Description}}" maxlength="500">
     </label>
     {{if $r.Branches}}<label class="field">Default branch

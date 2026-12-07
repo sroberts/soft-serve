@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
@@ -233,6 +234,17 @@ func TestCreateAndRename(t *testing.T) {
 	_, err = w.CreateRepo(f.ctx, CreateRepo{Name: "x", Remote: "https://example.com/x.git", AutoSync: ptr(false)})
 	if !IsInvalid(err) {
 		t.Errorf("auto_sync without mirror: err = %v", err)
+	}
+
+	// An import with no name takes the remote's, and one that has none to
+	// take is refused before anything is fetched.
+	_, err = w.CreateRepo(f.ctx, CreateRepo{Remote: "https://example.com/"})
+	if !IsInvalid(err) || !strings.Contains(err.Error(), "give a name") {
+		t.Errorf("import with no name to take: err = %v", err)
+	}
+	_, err = w.CreateRepo(f.ctx, CreateRepo{})
+	if !IsInvalid(err) {
+		t.Errorf("create with no name: err = %v", err)
 	}
 
 	r, err := w.CreateRepo(f.ctx, CreateRepo{Name: "mine", Description: "d"})

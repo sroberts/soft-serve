@@ -1715,9 +1715,9 @@
       "CreateRepo": {
         "type": "object",
         "properties": {
-          "name": {"type": "string"},
-          "project_name": {"type": "string"},
-          "description": {"type": "string"},
+          "name": {"type": "string", "description": "Required, except with remote: then it defaults to the last part of the remote's path"},
+          "project_name": {"type": "string", "description": "With remote and left out: copied from the remote's host when it reports one"},
+          "description": {"type": "string", "description": "With remote and left out: copied from the remote's host when it reports one; a mirror keeps following it on each sync"},
           "private": {"type": "boolean"},
           "hidden": {"type": "boolean"},
           "remote": {"type": "string", "description": "Import from this URL"},
@@ -1725,8 +1725,7 @@
           "auto_sync": {"type": "boolean", "description": "With mirror: sync on the server's schedule. Defaults to true"},
           "lfs": {"type": "boolean", "description": "With remote: pull Git LFS objects"},
           "lfs_endpoint": {"type": "string", "description": "With remote: the Git LFS endpoint"}
-        },
-        "required": ["name"]
+        }
       },
       "RepoUpdate": {
         "type": "object",

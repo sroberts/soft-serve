@@ -282,6 +282,15 @@ func (h uiHandler) newRepo(w http.ResponseWriter, r *http.Request, b *browser, p
 			AutoSync:    checked(f, "auto_sync"),
 			LFS:         checked(f, "lfs"),
 		}
+		if d.Source == "mirror" {
+			// A mirror's project name and description are the remote's;
+			// the form hides them, so anything typed before switching to
+			// a mirror is left out.
+			d.ProjectName, d.Description = "", ""
+		}
+		if d.Source == "" && d.Name == "" {
+			err = ops.Invalid("give the repository a name")
+		}
 		opts := ops.CreateRepo{
 			Name:        d.Name,
 			ProjectName: d.ProjectName,
@@ -289,9 +298,10 @@ func (h uiHandler) newRepo(w http.ResponseWriter, r *http.Request, b *browser, p
 			Private:     d.Private,
 			Hidden:      d.Hidden,
 		}
-		switch d.Source {
-		case "":
-		case "fork", "mirror":
+		switch {
+		case err != nil:
+		case d.Source == "":
+		case d.Source == "fork" || d.Source == "mirror":
 			if d.Remote == "" {
 				err = ops.Invalid("give the address to import from")
 				break

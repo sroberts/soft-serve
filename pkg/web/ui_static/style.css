@@ -943,9 +943,11 @@ form.manage legend { padding: 0 6px; font-weight: var(--weight-strong); font-siz
 fieldset.events { padding: 8px 14px 10px; }
 fieldset.events code.event { margin-left: 4px; font-size: var(--text-micro); color: var(--muted); }
 /* A new repository's import settings show only once there's something to
-   import: a fork's or mirror's remote, and a mirror's schedule. */
+   import: a fork's or mirror's remote, and a mirror's schedule. A mirror
+   copies its project name and description, so it doesn't ask for them. */
 form.manage:has(input[name="source"][value=""]:checked) .importonly,
-form.manage:not(:has(input[name="source"][value="mirror"]:checked)) .mirroronly { display: none; }
+form.manage:not(:has(input[name="source"][value="mirror"]:checked)) .mirroronly,
+form.manage:has(input[name="source"][value="mirror"]:checked) .notmirror { display: none; }
 fieldset.events legend { font-weight: var(--weight-label); font-size: var(--text-meta); color: var(--muted); padding: 0 4px; }
 label.field { display: grid; gap: 4px; margin: 0 0 12px; font-size: var(--text-ui); font-weight: var(--weight-label); }
 label.field .hint { font-weight: 400; color: var(--muted); font-size: var(--text-meta); }

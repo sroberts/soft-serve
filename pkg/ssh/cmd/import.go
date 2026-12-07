@@ -13,17 +13,26 @@ func importCommand() *cobra.Command {
 	var autoSync bool
 
 	cmd := &cobra.Command{
-		Use:   "import REPOSITORY REMOTE",
+		Use:   "import [REPOSITORY] REMOTE",
 		Short: "Import a new repository from remote",
 		Long: `Import a new repository from remote.
 
 By default the import is a hard fork: the remote is dropped once the
 repository is cloned, and it is yours from then on. With --mirror it keeps
 following the remote instead, synced on the server's mirror-pull schedule.
-Add --auto-sync=false to sync a mirror only when you run "repo sync".`,
-		Args: cobra.ExactArgs(2),
+Add --auto-sync=false to sync a mirror only when you run "repo sync".
+
+Without REPOSITORY, it takes the remote's name: "soft-serve" for
+https://github.com/charmbracelet/soft-serve.git. Without --description or
+--name, it copies the remote's description and project name, when the
+remote's host reports them (GitHub, GitLab, Gitea and Forgejo, Soft Serve),
+and a mirror keeps them in step each time it syncs.`,
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.Name, opts.Remote = args[0], args[1]
+			opts.Remote = args[len(args)-1]
+			if len(args) == 2 {
+				opts.Name = args[0]
+			}
 			if cmd.Flags().Changed("auto-sync") {
 				if !opts.Mirror {
 					return errors.New("--auto-sync only applies with --mirror")
