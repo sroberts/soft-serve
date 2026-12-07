@@ -199,6 +199,8 @@ func (d *Backend) SyncMirror(ctx context.Context, repo proto.Repository) error {
 		return err
 	}
 
+	d.followRemoteInfo(ctx, repo, r)
+
 	if !d.cfg.LFS.Enabled {
 		return nil
 	}
@@ -235,4 +237,34 @@ func (d *Backend) SyncMirror(ctx context.Context, repo proto.Repository) error {
 	}
 
 	return nil
+}
+
+// followRemoteInfo keeps a mirror's description and project name the
+// upstream's, after a sync: a description the upstream's host reports
+// replaces this one, even an empty one, and a project name replaces it when
+// the host has one. A host with no API this knows changes nothing. The
+// remote was validated by the sync that calls this.
+func (d *Backend) followRemoteInfo(ctx context.Context, repo proto.Repository, r *git.Repository) {
+	cfg, err := r.Config()
+	if err != nil {
+		return
+	}
+	remote := cfg.Section("remote").Subsection("origin").Option("url")
+	if remote == "" {
+		return
+	}
+	info := d.RemoteInfo(ctx, remote)
+	if !info.Found {
+		return
+	}
+	if info.Description != repo.Description() {
+		if err := d.SetDescription(ctx, repo.Name(), info.Description); err != nil {
+			d.logger.Warn("following the remote's description", "repo", repo.Name(), "err", err)
+		}
+	}
+	if info.ProjectName != "" && info.ProjectName != repo.ProjectName() {
+		if err := d.SetProjectName(ctx, repo.Name(), info.ProjectName); err != nil {
+			d.logger.Warn("following the remote's project name", "repo", repo.Name(), "err", err)
+		}
+	}
 }

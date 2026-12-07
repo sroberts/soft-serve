@@ -189,6 +189,12 @@ func (l *Local) CreateRepo(ctx context.Context, opts CreateRepo) (ret Repo, err 
 	}
 	defer func() { l.audited(ctx, err, repoCreateAction(opts), ret.Name, redactURL(opts.Remote)) }()
 	ctx = l.withUser(ctx)
+	if opts.Remote != "" && strings.TrimSpace(opts.Name) == "" {
+		// An import takes the remote's name unless it's given one.
+		if opts.Name = backend.RemoteRepoName(opts.Remote); opts.Name == "" {
+			return Repo{}, Invalid("give a name: none can be taken from the remote's address")
+		}
+	}
 	if err := validName(opts.Name); err != nil {
 		return Repo{}, err
 	}
@@ -219,6 +225,15 @@ func (l *Local) CreateRepo(ctx context.Context, opts CreateRepo) (ret Repo, err 
 		ropts.LFS = opts.LFS
 		ropts.LFSEndpoint = opts.LFSEndpoint
 		r, err = l.be.ImportRepository(ctx, opts.Name, l.actor.User, opts.Remote, ropts)
+		if err == nil && (opts.Description == "" || opts.ProjectName == "") {
+			// What the upstream says about itself fills in what the
+			// import wasn't given. This comes after the import, so
+			// nothing is asked of a host the remote checks refuse.
+			l.be.CopyRemoteInfo(ctx, r.Name(), opts.Remote, opts.Description == "", opts.ProjectName == "")
+			if fresh, ferr := l.be.Repository(ctx, r.Name()); ferr == nil {
+				r = fresh
+			}
+		}
 	}
 	if err != nil {
 		return Repo{}, err

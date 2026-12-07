@@ -79,6 +79,22 @@ func TestUINewRepository(t *testing.T) {
 	w = f.post("/-/new", auth, url.Values{"name": {"nowhere"}, "source": {"mirror"}})
 	has(t, w, "Give the address to import from.")
 
+	// A fork or mirror may leave the name to the remote, and a mirror
+	// doesn't ask for a project name or description: it copies them.
+	w = f.do(req{path: "/-/new", auth: auth})
+	has(t, w, `<span class="importonly">; leave empty to use the remote's</span>`,
+		`<label class="field notmirror">Description`, `<p class="note mirroronly">A mirror copies its project name and description from the remote`)
+	hasNot(t, w, `name="name" value="" required`)
+	w = f.post("/-/new", auth, url.Values{"source": {""}})
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("empty repository without a name: %d", w.Code)
+	}
+	has(t, w, "Give the repository a name.")
+	// What was typed into the hidden fields before choosing a mirror isn't
+	// kept: the form comes back without it.
+	w = f.post("/-/new", auth, url.Values{"source": {"mirror"}, "description": {"typed before"}, "project_name": {"also typed"}})
+	hasNot(t, w, `value="typed before"`, `value="also typed"`)
+
 	loc := seeOther(t, f.post("/-/new", auth, url.Values{"name": {"made"}, "description": {"from a form"}, "private": {"on"}}), "/made?done=created")
 	w = f.do(req{path: loc, auth: auth})
 	has(t, w, `<p class="notice" role="status"><svg class="ic ic-done"`, `</svg>Repository created.</p>`, "from a form", `<span class="badge">private</span>`)
