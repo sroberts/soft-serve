@@ -788,13 +788,26 @@ You can also *import* repositories from any public remote. Use the `repo import`
 ssh -p 23231 localhost repo import soft-serve https://github.com/charmbracelet/soft-serve
 ```
 
+An import copies the remote as it is. Leave out the repository name and it
+takes the remote's (`soft-serve` above). Its description, and its project name
+where the host has one, are copied from the remote's host when it's GitHub,
+GitLab, Gitea or Forgejo, or another Soft Serve; `--description` and `--name`
+set your own instead.
+
+```sh
+# the same import, named soft-serve
+ssh -p 23231 localhost repo import https://github.com/charmbracelet/soft-serve
+```
+
 A plain import is a *hard fork*: once the repository is cloned its remote is
 dropped, so nothing ties it to where it came from. It's yours to push to, and
 it never pulls from upstream again.
 
 Use `--mirror` or `-m` instead to keep the repository following its remote as
 a *pull* mirror. Mirrors sync on the server's `jobs.mirror_pull` schedule
-(every 10 minutes by default). To sync a mirror only when you ask, import it
+(every 10 minutes by default), and each sync also brings the upstream's
+description and project name across, so they stay the same as the remote's. To
+sync a mirror only when you ask, import it
 with `--auto-sync=false`, or switch it later:
 
 ```sh
