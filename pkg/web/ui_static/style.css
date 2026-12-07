@@ -150,10 +150,14 @@
   --edge: max(var(--op-border-width, 1px), 1px);
   /* A raised control's shadow: none of Soft Serve's own, the theme's if
      it has one. A floating layer (a menu, the shortcuts, a toast) sits on
-     the raised surface with a rule, so it stands off in a flat theme too,
+     the raised surface with an edge, so it stands off in a flat theme too,
      and takes the theme's shadow in place of its own. */
   --raise: var(--op-shadow-1, none);
   --float: var(--op-surface-raised, var(--surface));
+  /* A floating layer's edge: the theme's layer edge, since its rule is too
+     close to the raised surface to see in a flat theme. An older Outpost
+     has none and gives the rule; without a theme, Soft Serve's own line. */
+  --float-edge: var(--op-layer-edge, var(--line));
   /* The focus ring's weight; each ring keeps its own offset, or the
      theme's. */
   --focus-w: var(--op-focus-width, 2px);
@@ -268,7 +272,7 @@ main {
 .sitemenu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -10px -12px -10px 0; color: var(--text); cursor: pointer; list-style: none; }
 .sitemenu > summary::-webkit-details-marker { display: none; }
 .sitemenu > summary > .ic { --ic: 18px; width: var(--ic); height: var(--ic); }
-.sitemenu-list { position: absolute; top: calc(100% + 8px); right: -8px; z-index: 30; display: grid; min-width: 12rem; padding: 4px; border: var(--rule-w) solid var(--line); border-radius: var(--radius); background: var(--float); box-shadow: var(--op-shadow-2, 0 8px 24px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.12)); }
+.sitemenu-list { position: absolute; top: calc(100% + 8px); right: -8px; z-index: 30; display: grid; min-width: 12rem; padding: 4px; border: var(--rule-w) solid var(--float-edge); border-radius: var(--radius); background: var(--float); box-shadow: var(--op-shadow-2, 0 8px 24px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.12)); }
 .sitemenu-list > a, .sitemenu-list button.link { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); color: var(--text); font-size: var(--text-ui); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sitemenu-list > a[aria-current] { background: var(--accent-soft); font-weight: var(--weight-strong); }
 .sitemenu-list form { margin: 0; border-top: var(--rule-w) solid var(--line); padding-top: 4px; margin-top: 4px; }
@@ -477,7 +481,7 @@ pre.plain.commands > span { display: block; padding-left: 2ch; text-indent: -2ch
   overflow-y: auto;
   padding: 6px 0;
   background: var(--float);
-  border: var(--rule-w) solid var(--line);
+  border: var(--rule-w) solid var(--float-edge);
   border-radius: var(--radius);
   box-shadow: var(--op-shadow-2, 0 10px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.06));
 }
@@ -1416,7 +1420,7 @@ main {
 .qmenu > summary::-webkit-details-marker { display: none; }
 @media (hover: hover) { .qmenu > summary:hover { background: var(--line); } }
 .qmenu[open] > summary { background: var(--line); }
-.qlist { position: absolute; top: calc(100% + 4px); left: -6px; z-index: 20; display: grid; min-width: 11rem; padding: 4px; border: var(--rule-w) solid var(--line); border-radius: var(--radius); background: var(--float); box-shadow: var(--op-shadow-2, 0 8px 24px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.12)); }
+.qlist { position: absolute; top: calc(100% + 4px); left: -6px; z-index: 20; display: grid; min-width: 11rem; padding: 4px; border: var(--rule-w) solid var(--float-edge); border-radius: var(--radius); background: var(--float); box-shadow: var(--op-shadow-2, 0 8px 24px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.12)); }
 .qlist button.qitem[type="submit"] { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: none; color: var(--text); font: inherit; font-size: var(--text-ui); font-weight: 400; text-align: left; cursor: pointer; filter: none; }
 .qlist button.qitem[type="submit"][aria-current="true"] { font-weight: var(--weight-strong); background: var(--accent-soft); }
 @media (hover: hover) { .qlist button.qitem[type="submit"]:hover { background: var(--bg); filter: none; } }
@@ -1488,7 +1492,7 @@ main {
 
 .shortcuts { margin: 24px 0 0; font-size: var(--text-ui); color: var(--muted); }
 /* Asked for with ?, the list floats over the page where you are. */
-.shortcuts.floating[open] { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; margin: 0; padding: 12px 16px; max-width: min(24rem, calc(100vw - 32px)); border: var(--rule-w) solid var(--line); border-radius: var(--radius); background: var(--float); box-shadow: var(--op-shadow-2, 0 12px 32px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.12)); }
+.shortcuts.floating[open] { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; margin: 0; padding: 12px 16px; max-width: min(24rem, calc(100vw - 32px)); border: var(--rule-w) solid var(--float-edge); border-radius: var(--radius); background: var(--float); box-shadow: var(--op-shadow-2, 0 12px 32px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.12)); }
 /* Keys and dragging need a keyboard and a mouse; a touch screen has neither. */
 @media (pointer: coarse) {
   .shortcuts, .finehint { display: none; }
