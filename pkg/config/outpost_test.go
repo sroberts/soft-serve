@@ -90,3 +90,32 @@ func TestOutpostPortMustBeAPort(t *testing.T) {
 		})
 	}
 }
+
+// Under Outpost the logs are JSON, so Outpost can read each line's level, and
+// that default reaches a new config.yaml rather than being lost to "text".
+func TestOutpostDefaultsToJSONLogs(t *testing.T) {
+	is := is.New(t)
+	t.Setenv(outpostStorageEnv, "")
+	is.Equal(DefaultConfig().Log.Format, "text")
+
+	t.Setenv(outpostStorageEnv, t.TempDir())
+	t.Setenv("SOFT_SERVE_DATA_PATH", t.TempDir())
+	is.Equal(DefaultConfig().Log.Format, "json")
+	is.NoErr(DefaultConfig().WriteConfig())
+
+	t.Setenv(outpostStorageEnv, "") // the file alone must carry it
+	cfg := DefaultConfig()
+	is.NoErr(cfg.Parse())
+	is.Equal(cfg.Log.Format, "json")
+}
+
+// An operator's choice of format still wins under Outpost.
+func TestExplicitLogFormatBeatsOutpost(t *testing.T) {
+	is := is.New(t)
+	t.Setenv(outpostStorageEnv, t.TempDir())
+	t.Setenv("SOFT_SERVE_DATA_PATH", t.TempDir())
+	t.Setenv("SOFT_SERVE_LOG_FORMAT", "logfmt")
+	cfg := DefaultConfig()
+	is.NoErr(cfg.ParseEnv())
+	is.Equal(cfg.Log.Format, "logfmt")
+}

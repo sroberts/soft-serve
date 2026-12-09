@@ -117,9 +117,19 @@ func (d *Backend) baseAccessLevel(ctx context.Context, user proto.User) access.A
 }
 
 // accessLevel computes the access level of user for r, which is the
-// repository named name or nil when it does not exist.
-// TODO: user repository ownership
+// repository named name or nil when it does not exist. A user signed in
+// with a read-only token holds read-only access at most.
 func (d *Backend) accessLevel(ctx context.Context, r proto.Repository, name string, user proto.User) access.AccessLevel {
+	level := d.fullAccessLevel(ctx, r, name, user)
+	if proto.IsReadOnly(user) && level > access.ReadOnlyAccess {
+		return access.ReadOnlyAccess
+	}
+	return level
+}
+
+// fullAccessLevel is accessLevel before a read-only token caps it.
+// TODO: user repository ownership
+func (d *Backend) fullAccessLevel(ctx context.Context, r proto.Repository, name string, user proto.User) access.AccessLevel {
 	var username string
 	anon := d.AnonAccess(ctx)
 	if user != nil {
@@ -192,7 +202,9 @@ func (d *Backend) User(ctx context.Context, username string) (proto.User, error)
 		if errors.Is(err, db.ErrRecordNotFound) {
 			return nil, proto.ErrUserNotFound
 		}
-		d.logger.Error("error finding user", "username", username, "error", err)
+		// Not the username: HTTP basic auth looks a user up by whatever
+		// was sent as the username, which may be an access token.
+		d.logger.Error("error finding user", "error", err)
 		return nil, err
 	}
 
@@ -265,6 +277,7 @@ func (d *Backend) UserByPublicKey(ctx context.Context, pk ssh.PublicKey) (proto.
 func (d *Backend) UserByAccessToken(ctx context.Context, token string) (proto.User, error) {
 	var m models.User
 	var pks []ssh.PublicKey
+	var write bool
 	token = HashToken(token)
 
 	if err := d.db.TransactionContext(ctx, func(tx *db.Tx) error {
@@ -272,6 +285,7 @@ func (d *Backend) UserByAccessToken(ctx context.Context, token string) (proto.Us
 		if err != nil {
 			return db.WrapError(err)
 		}
+		write = t.Scope == proto.TokenScopeWrite
 
 		if t.ExpiresAt.Valid && t.ExpiresAt.Time.Before(time.Now()) {
 			return proto.ErrTokenExpired
@@ -289,13 +303,14 @@ func (d *Backend) UserByAccessToken(ctx context.Context, token string) (proto.Us
 		if errors.Is(err, db.ErrRecordNotFound) {
 			return nil, proto.ErrUserNotFound
 		}
-		d.logger.Error("failed to find user by access token", "err", err, "token", token)
+		d.logger.Error("failed to find user by access token", "err", err)
 		return nil, err
 	}
 
 	return &user{
 		user:       m,
 		publicKeys: pks,
+		readOnly:   !write,
 	}, nil
 }
 
@@ -479,6 +494,13 @@ func (d *Backend) SetPassword(ctx context.Context, username string, rawPassword 
 type user struct {
 	user       models.User
 	publicKeys []ssh.PublicKey
+	// readOnly is set for a user signed in with a read-only token.
+	readOnly bool
+}
+
+// ReadOnly implements proto.ReadOnlyUser.
+func (u *user) ReadOnly() bool {
+	return u.readOnly
 }
 
 var _ proto.User = (*user)(nil)

@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: release
+
+# On a version tag, build the six archives and checksums.txt and attach them
+# to the tag's release. With no release yet, it makes a draft whose notes
+# hold only the Install section: write the rest, then publish it. With a
+# release already there (made by hand first), it replaces the assets and
+# leaves the notes alone. It needs nothing but GITHUB_TOKEN.
+
+on:
+  push:
+    tags:
+      - v*.*.*
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build archives
+        run: scripts/release-build.sh "$TAG" dist
+      - name: Check the version it reports
+        run: |
+          tar xzf "dist/soft-serve_${TAG#v}_linux_amd64.tar.gz" -C "$RUNNER_TEMP"
+          got=$("$RUNNER_TEMP/soft-serve_${TAG#v}_linux_amd64/soft" --version)
+          echo "$got"
+          case $got in *"$TAG (${GITHUB_SHA:0:7})"*) ;; *) echo "expected $TAG (${GITHUB_SHA:0:7})" >&2; exit 1 ;; esac
+      - name: Attach to the release
+        run: |
+          assets=(dist/*.tar.gz dist/*.zip dist/checksums.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            exit 0
+          fi
+          go_version=$(go env GOVERSION)
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          _Write the release notes here, then publish the draft._
+
+          ## Install
+
+          Download the archive for your platform below and check it against \`checksums.txt\`. The archives were built with \`CGO_ENABLED=0\` from \`${GITHUB_SHA:0:7}\`, with Go ${go_version#go}. They aren't signed or notarized: on macOS, clear the quarantine flag with \`xattr -d com.apple.quarantine soft\` if Gatekeeper blocks it.
+
+          There are no Docker images, packages or Homebrew formula for this fork. Upstream's release workflow publishes those with Charm's own accounts.
+          NOTES
+          prerelease=()
+          case $TAG in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" "${assets[@]}" --draft --verify-tag \
+            --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"

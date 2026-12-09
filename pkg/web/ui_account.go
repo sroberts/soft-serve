@@ -64,7 +64,9 @@ type accountData struct {
 
 	TokenName   string
 	TokenExpiry string
-	TokenErr    string
+	// TokenWrite is whether the form asks for write access.
+	TokenWrite bool
+	TokenErr   string
 	// NewToken is a token just made, shown in this answer only.
 	NewToken *ops.NewToken
 
@@ -150,10 +152,12 @@ func (h uiHandler) accountAction(w http.ResponseWriter, r *http.Request, b *brow
 				return
 			}
 		case "tokens":
-			name, expiry := f.Get("name"), f.Get("expires")
-			set = func(d *accountData, m string) { d.TokenName, d.TokenExpiry, d.TokenErr = name, expiry, m }
+			name, expiry, write := f.Get("name"), f.Get("expires"), f.Get("access") == "write"
+			set = func(d *accountData, m string) {
+				d.TokenName, d.TokenExpiry, d.TokenWrite, d.TokenErr = name, expiry, write, m
+			}
 			var tok ops.NewToken
-			if tok, err = createToken(r, svc, name, expiry); err == nil {
+			if tok, err = createToken(r, svc, name, expiry, write); err == nil {
 				h.showNewToken(w, r, b, p, tok)
 				return
 			}
@@ -259,9 +263,10 @@ func keyConfirm(fingerprint, action, cancel, consequence string) confirmData {
 	}
 }
 
-// createToken makes an access token that expires as the form chose.
-func createToken(r *http.Request, svc ops.Service, name, expiry string) (ops.NewToken, error) {
-	opts := ops.CreateToken{Name: name}
+// createToken makes an access token that expires as the form chose, with
+// write access if it asked for it.
+func createToken(r *http.Request, svc ops.Service, name, expiry string, write bool) (ops.NewToken, error) {
+	opts := ops.CreateToken{Name: name, Write: write}
 	found := false
 	for _, e := range tokenExpiries {
 		if e.Value == expiry {
@@ -287,6 +292,7 @@ func (h uiHandler) showNewToken(w http.ResponseWriter, r *http.Request, b *brows
 		return
 	}
 	d.NewToken = &tok
+	p.Outpost = h.themeMode(r)
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, "account", p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", "account", "err", err)

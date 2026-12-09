@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"charm.land/log/v2"
@@ -182,8 +183,18 @@ func (l *Local) describe(ctx context.Context, r proto.Repository, level access.A
 }
 
 // CreateRepo implements Service.
-func (l *Local) CreateRepo(ctx context.Context, opts CreateRepo) (Repo, error) {
+func (l *Local) CreateRepo(ctx context.Context, opts CreateRepo) (ret Repo, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, repoCreateAction(opts), ret.Name, redactURL(opts.Remote)) }()
 	ctx = l.withUser(ctx)
+	if opts.Remote != "" && strings.TrimSpace(opts.Name) == "" {
+		// An import takes the remote's name unless it's given one.
+		if opts.Name = backend.RemoteRepoName(opts.Remote); opts.Name == "" {
+			return Repo{}, Invalid("give a name: none can be taken from the remote's address")
+		}
+	}
 	if err := validName(opts.Name); err != nil {
 		return Repo{}, err
 	}
@@ -214,6 +225,15 @@ func (l *Local) CreateRepo(ctx context.Context, opts CreateRepo) (Repo, error) {
 		ropts.LFS = opts.LFS
 		ropts.LFSEndpoint = opts.LFSEndpoint
 		r, err = l.be.ImportRepository(ctx, opts.Name, l.actor.User, opts.Remote, ropts)
+		if err == nil && (opts.Description == "" || opts.ProjectName == "") {
+			// What the upstream says about itself fills in what the
+			// import wasn't given. This comes after the import, so
+			// nothing is asked of a host the remote checks refuse.
+			l.be.CopyRemoteInfo(ctx, r.Name(), opts.Remote, opts.Description == "", opts.ProjectName == "")
+			if fresh, ferr := l.be.Repository(ctx, r.Name()); ferr == nil {
+				r = fresh
+			}
+		}
 	}
 	if err != nil {
 		return Repo{}, err
@@ -229,7 +249,11 @@ func (l *Local) CreateRepo(ctx context.Context, opts CreateRepo) (Repo, error) {
 }
 
 // DeleteRepo implements Service.
-func (l *Local) DeleteRepo(ctx context.Context, name string) error {
+func (l *Local) DeleteRepo(ctx context.Context, name string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "repo.delete", name, "") }()
 	ctx = l.withUser(ctx)
 	name = utils.SanitizeRepo(name)
 	// An admin may delete by name alone, which clears out a database row
@@ -243,7 +267,11 @@ func (l *Local) DeleteRepo(ctx context.Context, name string) error {
 }
 
 // RenameRepo implements Service.
-func (l *Local) RenameRepo(ctx context.Context, name, newName string) error {
+func (l *Local) RenameRepo(ctx context.Context, name, newName string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "repo.rename", name, "to "+newName) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -260,7 +288,11 @@ func (l *Local) RenameRepo(ctx context.Context, name, newName string) error {
 }
 
 // UpdateRepo implements Service.
-func (l *Local) UpdateRepo(ctx context.Context, name string, u RepoUpdate) error {
+func (l *Local) UpdateRepo(ctx context.Context, name string, u RepoUpdate) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "repo.update", name, changes(u)) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -335,7 +367,11 @@ func (l *Local) setDefaultBranch(ctx context.Context, r proto.Repository, branch
 // SyncMirror implements Service. Failures other than the ones the caller
 // can act on are logged and reported as proto.ErrMirrorSyncFailed, so a
 // sync cannot be used to probe hosts and ports.
-func (l *Local) SyncMirror(ctx context.Context, name string) error {
+func (l *Local) SyncMirror(ctx context.Context, name string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "repo.sync", name, "") }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -355,7 +391,11 @@ func (l *Local) SyncMirror(ctx context.Context, name string) error {
 }
 
 // DeleteBranch implements Service.
-func (l *Local) DeleteBranch(ctx context.Context, name, branch string) error {
+func (l *Local) DeleteBranch(ctx context.Context, name, branch string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "branch.delete", name, branch) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -391,7 +431,11 @@ func (l *Local) DeleteBranch(ctx context.Context, name, branch string) error {
 }
 
 // DeleteTag implements Service.
-func (l *Local) DeleteTag(ctx context.Context, name, tag string) error {
+func (l *Local) DeleteTag(ctx context.Context, name, tag string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "tag.delete", name, tag) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -443,7 +487,11 @@ func (l *Local) Collaborators(ctx context.Context, name string) ([]Collaborator,
 }
 
 // AddCollaborator implements Service.
-func (l *Local) AddCollaborator(ctx context.Context, name, username, level string) error {
+func (l *Local) AddCollaborator(ctx context.Context, name, username, level string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "collaborator.add", name, strings.TrimSpace(username+" "+level)) }()
 	ctx = l.withUser(ctx)
 	r, caller, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -473,7 +521,11 @@ func (l *Local) AddCollaborator(ctx context.Context, name, username, level strin
 }
 
 // RemoveCollaborator implements Service.
-func (l *Local) RemoveCollaborator(ctx context.Context, name, username string) error {
+func (l *Local) RemoveCollaborator(ctx context.Context, name, username string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "collaborator.remove", name, username) }()
 	ctx = l.withUser(ctx)
 	r, caller, err := l.repo(ctx, name, access.ReadWriteAccess)
 	if err != nil {
@@ -578,7 +630,11 @@ func (l *Local) Webhooks(ctx context.Context, name string) ([]Webhook, error) {
 }
 
 // CreateWebhook implements Service.
-func (l *Local) CreateWebhook(ctx context.Context, name string, opts WebhookOptions) (Webhook, error) {
+func (l *Local) CreateWebhook(ctx context.Context, name string, opts WebhookOptions) (ret Webhook, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "webhook.create", name, webhookDetail(ret.ID, opts)) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.AdminAccess)
 	if err != nil {
@@ -623,7 +679,11 @@ func (l *Local) CreateWebhook(ctx context.Context, name string, opts WebhookOpti
 }
 
 // UpdateWebhook implements Service.
-func (l *Local) UpdateWebhook(ctx context.Context, name string, id int64, opts WebhookOptions) error {
+func (l *Local) UpdateWebhook(ctx context.Context, name string, id int64, opts WebhookOptions) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "webhook.update", name, webhookDetail(id, opts)) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.AdminAccess)
 	if err != nil {
@@ -660,7 +720,11 @@ func (l *Local) UpdateWebhook(ctx context.Context, name string, id int64, opts W
 }
 
 // DeleteWebhook implements Service.
-func (l *Local) DeleteWebhook(ctx context.Context, name string, id int64) error {
+func (l *Local) DeleteWebhook(ctx context.Context, name string, id int64) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "webhook.delete", name, "id "+strconv.FormatInt(id, 10)) }()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.AdminAccess)
 	if err != nil {
@@ -732,7 +796,13 @@ func (l *Local) Delivery(ctx context.Context, name string, id int64, deliveryID 
 }
 
 // Redeliver implements Service.
-func (l *Local) Redeliver(ctx context.Context, name string, id int64, deliveryID string) error {
+func (l *Local) Redeliver(ctx context.Context, name string, id int64, deliveryID string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() {
+		l.audited(ctx, err, "webhook.redeliver", name, "id "+strconv.FormatInt(id, 10)+" delivery "+deliveryID)
+	}()
 	ctx = l.withUser(ctx)
 	r, _, err := l.repo(ctx, name, access.AdminAccess)
 	if err != nil {

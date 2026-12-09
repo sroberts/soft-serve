@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/url"
 	gopath "path"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,13 +22,21 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/config"
+	"github.com/charmbracelet/soft-serve/pkg/issue"
+	"github.com/charmbracelet/soft-serve/pkg/ops"
+	"github.com/charmbracelet/soft-serve/pkg/proto"
+	"github.com/charmbracelet/soft-serve/pkg/pull"
 	"github.com/charmbracelet/soft-serve/pkg/utils"
 	"github.com/dustin/go-humanize"
 )
 
-// The web pages. Every page is server-rendered HTML with no script, under a
-// strict Content-Security-Policy; changes are plain form posts.
+// The web pages. Every page is server-rendered HTML under a strict
+// Content-Security-Policy; changes are plain form posts. Three scripts of
+// our own add to that: copy.js shows copy buttons on every page, issues.js
+// gives the issue views shortcuts, menus and the board, and behind Outpost
+// frame.js links home to the portal. Every page works without them.
 //
 // Routes, with repository names that may contain slashes:
 //
@@ -60,6 +70,8 @@ var uiFS embed.FS
 
 var uiTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 	"ago":            ago,
+	"keepFlags":      keepFlags,
+	"shellWord":      shellWord,
 	"bytes":          func(n int64) string { return humanize.Bytes(uint64(max(n, 0))) }, //nolint:gosec
 	"comma":          func(n int) string { return humanize.Comma(int64(n)) },
 	"short":          func(s string) string { return s[:min(len(s), 7)] },
@@ -91,6 +103,73 @@ var uiTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 	"deleteRefURL":   deleteRefURL,
 	"keyShort":       keyShort,
 	"adminUserURL":   adminUserURL,
+	"statusIcon":     statusIcon,
+	"icon":           icon,
+	"entryIcon":      entryIcon,
+	"eventIcon":      eventIcon,
+	"diffIcon":       diffIcon,
+	"refIcon":        refIcon,
+	"priorityIcon":   priorityIcon,
+	"statusLabel":    issue.StatusLabel,
+	"priorityLabel":  func(name string) string { n, _ := issue.ParsePriority(name); return issue.PriorityLabel(n) },
+	"labelDot":       labelDot,
+	"labelColors":    labelColors,
+	"dotFor":         dotFor,
+	"eventText":      eventText,
+	"lower":          strings.ToLower,
+	"showWho":        showWho,
+	"idURL":          idURL,
+	"projectURL":     func(repo string, id int64) string { return projectURL(repo, id) },
+	"cycleURL":       func(repo string, n int64) string { return cycleURL(repo, n) },
+	"projectStatus":  issue.ProjectStatusLabel,
+	"qArgs": func(i ops.Issue, back string) qArgs {
+		return qArgs{Issue: i, Back: back, Statuses: issue.Statuses, Priorities: issue.PriorityNames}
+	},
+	"qWide": func(i ops.Issue, back string) qArgs {
+		return qArgs{Issue: i, Back: back, Statuses: issue.Statuses, Priorities: issue.PriorityNames, Wide: true}
+	},
+	"row": func(i ops.Issue, colors map[string]string, canWrite bool, back, viewer string, solo, global bool) rowArgs {
+		return rowArgs{Issue: i, Colors: colors, CanWrite: canWrite, Back: back, Viewer: viewer, Solo: solo, Global: global}
+	},
+	"filterArgs": func(d *issueListData, viewer string, solo bool) filterArgs {
+		return filterArgs{D: d, Viewer: viewer, Solo: solo}
+	},
+	"inc": func(n int) int { return n + 1 },
+	"projectNameURL": func(repo, name string) string {
+		return repoURL(repo, "issues/project", "", "") + "?name=" + url.QueryEscape(name)
+	},
+	"groupArgs": func(gs []issueGroup, colors map[string]string, canWrite bool, back, viewer string, solo bool) groupArgs {
+		return groupArgs{Groups: gs, Colors: colors, CanWrite: canWrite, Back: back, Viewer: viewer, Solo: solo}
+	},
+	"issuesNav": func(repo, current string) issuesNavArgs { return issuesNavArgs{Repo: repo, Current: current} },
+	"viewRow": func(repo, current string, scopes []issueScopeLink, newURL string) issuesNavArgs {
+		return issuesNavArgs{Repo: repo, Current: current, Scopes: scopes, New: newURL}
+	},
+	"dateText": dateText,
+	"daysLeft": daysLeft,
+	"hasLabel": func(labels []string, name string) bool {
+		return slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, name) })
+	},
+	"issueURL": func(repo string, n int64, rest ...string) string { return issueURL(repo, n, rest...) },
+	"commentURL": func(repo string, n, id int64, op string) string {
+		return issueURL(repo, n, "comments", strconv.FormatInt(id, 10), op)
+	},
+	"pullURL": func(repo string, n int64, rest ...string) string { return pullURL(repo, n, rest...) },
+	"pullCommentURL": func(repo string, n, id int64, op string) string {
+		return pullURL(repo, n, "comments", strconv.FormatInt(id, 10), op)
+	},
+	"pullStatusIcon":  pullStatusIcon,
+	"pullStatusLabel": pull.StatusLabel,
+	"pullEventText":   pullEventText,
+	"pullEventIcon":   pullEventIcon,
+	"methodLabel":     pull.MethodLabel,
+	"reviewLabel":     reviewLabel,
+	"stateForm": func(repo string, n int64, status, label string) stateFormArgs {
+		return stateFormArgs{Repo: repo, Number: n, Status: status, Label: label}
+	},
+	"newPullURL": func(repo, base, head string) string {
+		return repoURL(repo, "pulls/new", "", "") + "?" + url.Values{"base": {base}, "head": {head}}.Encode()
+	},
 }).ParseFS(uiFS, "ui_templates/*.html"))
 
 // uiHandler serves the web pages.
@@ -117,9 +196,26 @@ type page struct {
 	RepoHome bool
 	// Feed is an Atom feed for the page, if it has one.
 	Feed string
-	// Notice says what the change that led here did.
+	// Solo is set on issue views when the server has one user, so the
+	// views leave out who's assigned or leads: it's always them.
+	Solo bool
+	// Script loads the issue views' script, which adds keyboard shortcuts,
+	// menus that change things in place, and dragging on the board. Every
+	// page works without it.
+	Script bool
+	// Notice says what the change that led here did, and Undo, if set, is
+	// a one-click way to reverse it, shown beside it.
 	Notice string
+	Undo   *undoForm
 	Data   any
+	// Outpost is set when Outpost's gateway fronts us, so the pages link
+	// the operator's theme: the mode it names, "light", "dark" or "auto".
+	Outpost string
+	// Frame is set when Outpost's gateway fronts us, so the pages load
+	// frame.js, which reads /.outpost/frame.json and links home to the
+	// portal. It's separate from Outpost: the gateway names a theme only
+	// for a signed-in request, and the way home is wanted on every page.
+	Frame bool
 	// refMenu builds the branch and tag switcher; see RefMenu.
 	refMenu func(current string) *RefMenu
 }
@@ -136,6 +232,15 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serveStatic(w, r)
 		return
 	}
+	if r.URL.Path == "/favicon.ico" {
+		// Browsers and tools ask here whatever the page links; answer
+		// with the mark rather than a not-found page.
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		writeBody(w, r, http.StatusOK, staticBody("favicon-32.png"))
+		return
+	}
 
 	c, err := identifyCaller(r, h.verifier)
 	if err != nil {
@@ -143,8 +248,12 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, r, nil, http.StatusUnauthorized, "Those credentials aren't valid.")
 		return
 	}
-	b := newBrowser(r.Context(), c.user, cloneBase(r, h.verifier), sshURL(config.FromContext(r.Context()), r))
-	b.owner = ownerFor(r.Context(), c.outpostEmail)
+	r = r.WithContext(audit.WithOrigin(r.Context(), audit.Origin{Interface: audit.Web, Gateway: c.outpostUser}))
+	if post && proto.IsReadOnly(c.user) {
+		h.renderError(w, r, nil, http.StatusForbidden, "You signed in with a read-only access token, which can't change anything. Use a token with write access.")
+		return
+	}
+	b := newCallerBrowser(r, c, h.verifier)
 	p := page{SiteName: config.FromContext(r.Context()).Name, SignedIn: c.outpostUser}
 	if c.user != nil {
 		p.SoftServe = c.user.Username()
@@ -172,6 +281,11 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "-/admin":
 		h.admin(w, r, b, p, "")
 		return
+	case "-/issues":
+		if !post {
+			h.myIssues(w, r, b, p)
+			return
+		}
 	}
 	if action, ok := strings.CutPrefix(rest, "-/admin/"); ok {
 		h.admin(w, r, b, p, action)
@@ -197,6 +311,9 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.fail(w, r, p, err)
 		return
+	}
+	if counts, err := b.service().PullCounts(ctx, info.Name); err == nil {
+		info.OpenPulls = counts["open"]
 	}
 	p.Repo = &info
 	p.Title = info.Name
@@ -252,6 +369,10 @@ func (h uiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.deleteRepo(w, r, b, p)
 	case action == "refs/delete":
 		h.deleteRef(w, r, b, p)
+	case action == "pulls" || strings.HasPrefix(action, "pulls/"):
+		h.pulls(w, r, b, p, strings.TrimPrefix(strings.TrimPrefix(action, "pulls"), "/"))
+	case action == "issues" || strings.HasPrefix(action, "issues/"):
+		h.issues(w, r, b, p, strings.TrimPrefix(strings.TrimPrefix(action, "issues"), "/"))
 	case action == "webhooks":
 		h.webhooks(w, r, b, p, "")
 	case strings.HasPrefix(action, "webhooks/"):
@@ -369,6 +490,8 @@ type blobData struct {
 	ClearURL    string
 	// Cut is set when only the first lines are shown.
 	Cut *lineCut
+	// LastCommit is the latest commit to touch the file, when found.
+	LastCommit *CommitBrief
 }
 
 // maxPageLines is how many lines a file or blame page shows before asking:
@@ -429,6 +552,11 @@ func (h uiHandler) blob(w http.ResponseWriter, r *http.Request, b *browser, p pa
 	p.Title = bl.Path + " · " + p.Repo.Name
 	q := r.URL.Query()
 	d := blobData{Blob: bl, Sel: parseLines(q.Get("lines"))}
+	if lc, err := b.fileLastCommit(r.Context(), p.Repo.Name, bl.Commit, bl.Path); err != nil {
+		log.FromContext(r.Context()).Warn("web: file's latest commit", "repo", p.Repo.Name, "path", bl.Path, "err", err)
+	} else {
+		d.LastCommit = lc
+	}
 	ref := q.Get("ref") // as asked for: a permalink keeps its hash
 	if ref != bl.Commit {
 		d.Permalink = linesURL(p.Repo.Name, "blob", bl.Commit, bl.Path, d.Sel)
@@ -658,6 +786,8 @@ func (h uiHandler) render(w http.ResponseWriter, r *http.Request, name string, p
 
 // renderStatus renders a page with a status other than 200.
 func (h uiHandler) renderStatus(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
+	p.Outpost = h.themeMode(r)
+	p.Frame = h.verifier != nil
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, name, p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", name, "err", err)
@@ -669,6 +799,8 @@ func (h uiHandler) renderStatus(w http.ResponseWriter, r *http.Request, status i
 }
 
 func (h uiHandler) write(w http.ResponseWriter, r *http.Request, name string, p page) {
+	p.Outpost = h.themeMode(r)
+	p.Frame = h.verifier != nil
 	var buf bytes.Buffer
 	if err := uiTemplates.ExecuteTemplate(&buf, name, p); err != nil {
 		log.FromContext(r.Context()).Error("web: render", "template", name, "err", err)
@@ -679,12 +811,36 @@ func (h uiHandler) write(w http.ResponseWriter, r *http.Request, name string, p 
 	writeBody(w, r, http.StatusOK, buf.Bytes())
 }
 
+// themeMode is the mode of the theme Outpost's gateway serves at
+// /.outpost/theme.css, "light", "dark" or "auto", from the X-Outpost-Theme
+// header it sets ("<name>; mode=<mode>"). It is "" when there's no theme to
+// link: no gateway fronts us, or one too old to have themes. A light or
+// dark theme is fixed whatever the device prefers, so the pages' own
+// colours, and the code's, follow it rather than prefers-color-scheme. The
+// header is only believed behind the gateway, which strips any X-Outpost-*
+// a client sends.
+func (h uiHandler) themeMode(r *http.Request) string {
+	v := r.Header.Get(outpostThemeHeader)
+	if h.verifier == nil || v == "" {
+		return ""
+	}
+	_, params, _ := strings.Cut(v, ";")
+	for _, kv := range strings.Split(params, ";") {
+		if k, m, ok := strings.Cut(strings.TrimSpace(kv), "="); ok && strings.EqualFold(k, "mode") {
+			if m := strings.ToLower(strings.TrimSpace(m)); m == "light" || m == "dark" {
+				return m
+			}
+		}
+	}
+	return "auto"
+}
+
 // setPageHeaders locks a page down: no script at all, styles and images
 // only from here (and images over https, for README badges), no framing.
 func setPageHeaders(w http.ResponseWriter) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' https: data:; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' https: data:; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cache-Control", "no-cache")
@@ -693,7 +849,7 @@ func setPageHeaders(w http.ResponseWriter) {
 // staticBody is a stylesheet's or icon's content, by name.
 func staticBody(name string) []byte {
 	switch name {
-	case "style.css", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png":
+	case "style.css", "issues.js", "copy.js", "frame.js", "mark.svg", "favicon-32.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png":
 		b, _ := uiFS.ReadFile("ui_static/" + name)
 		return b
 	case "code.css":
@@ -707,8 +863,12 @@ func staticType(name string) string {
 	switch gopath.Ext(name) {
 	case ".png":
 		return "image/png"
+	case ".svg":
+		return "image/svg+xml"
 	case ".webmanifest":
 		return "application/manifest+json"
+	case ".js":
+		return "text/javascript; charset=utf-8"
 	}
 	return "text/css; charset=utf-8"
 }
@@ -914,4 +1074,22 @@ func breakable(name string) template.HTML {
 		}
 	}
 	return template.HTML(b.String()) //nolint:gosec // escaped
+}
+
+// flagPattern is a command-line option: one or two dashes and a name.
+var flagPattern = regexp.MustCompile(`(^|\s)(--?[A-Za-z][A-Za-z0-9-]*)`)
+
+// keepFlags is a shell command as HTML in which each option is kept on one
+// line, so a narrow screen never wraps --app into "-" and "-app", which reads
+// as two options. The text is unchanged, so copying it copies the command.
+func keepFlags(cmd string) template.HTML {
+	var b strings.Builder
+	last := 0
+	for _, m := range flagPattern.FindAllStringSubmatchIndex(cmd, -1) {
+		b.WriteString(template.HTMLEscapeString(cmd[last:m[4]]))
+		b.WriteString(`<span class="nobr">` + template.HTMLEscapeString(cmd[m[4]:m[5]]) + `</span>`)
+		last = m[5]
+	}
+	b.WriteString(template.HTMLEscapeString(cmd[last:]))
+	return template.HTML(b.String()) //nolint:gosec // every piece is escaped above
 }

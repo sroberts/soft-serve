@@ -110,7 +110,11 @@ func (l *Local) User(ctx context.Context, name string) (Account, error) {
 }
 
 // CreateUser implements Service.
-func (l *Local) CreateUser(ctx context.Context, opts CreateUser) (Account, error) {
+func (l *Local) CreateUser(ctx context.Context, opts CreateUser) (ret Account, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "user.create", ret.Username, changes(UserUpdate{Admin: &opts.Admin})) }()
 	if err := l.admin(); err != nil {
 		return Account{}, err
 	}
@@ -142,7 +146,11 @@ func (l *Local) CreateUser(ctx context.Context, opts CreateUser) (Account, error
 
 // DeleteUser implements Service. Admins can't delete their own account, so
 // a server can't be left with no admin by accident.
-func (l *Local) DeleteUser(ctx context.Context, name string) error {
+func (l *Local) DeleteUser(ctx context.Context, name string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "user.delete", name, "") }()
 	u, err := l.user(ctx, name)
 	if err != nil {
 		return err
@@ -155,7 +163,11 @@ func (l *Local) DeleteUser(ctx context.Context, name string) error {
 
 // UpdateUser implements Service. Admins can't take away their own admin
 // rights, for the same reason they can't delete themselves.
-func (l *Local) UpdateUser(ctx context.Context, name string, up UserUpdate) error {
+func (l *Local) UpdateUser(ctx context.Context, name string, up UserUpdate) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "user.update", name, changes(up)) }()
 	u, err := l.user(ctx, name)
 	if err != nil {
 		return err
@@ -175,7 +187,11 @@ func (l *Local) UpdateUser(ctx context.Context, name string, up UserUpdate) erro
 }
 
 // AddUserKey implements Service.
-func (l *Local) AddUserKey(ctx context.Context, name, key string) (PublicKey, error) {
+func (l *Local) AddUserKey(ctx context.Context, name, key string) (ret PublicKey, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "user.key.add", name, ret.Fingerprint) }()
 	u, err := l.user(ctx, name)
 	if err != nil {
 		return PublicKey{}, err
@@ -184,7 +200,11 @@ func (l *Local) AddUserKey(ctx context.Context, name, key string) (PublicKey, er
 }
 
 // RemoveUserKey implements Service.
-func (l *Local) RemoveUserKey(ctx context.Context, name, key string) error {
+func (l *Local) RemoveUserKey(ctx context.Context, name, key string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "user.key.remove", name, keyDetail(key)) }()
 	u, err := l.user(ctx, name)
 	if err != nil {
 		return err
@@ -207,7 +227,11 @@ func (l *Local) Settings(ctx context.Context) (Settings, error) {
 }
 
 // UpdateSettings implements Service.
-func (l *Local) UpdateSettings(ctx context.Context, up SettingsUpdate) (Settings, error) {
+func (l *Local) UpdateSettings(ctx context.Context, up SettingsUpdate) (ret Settings, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "settings.update", "server", changes(up)) }()
 	if err := l.admin(); err != nil {
 		return Settings{}, err
 	}

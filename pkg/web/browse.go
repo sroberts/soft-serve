@@ -95,6 +95,9 @@ type browser struct {
 	// ssh is the ssh:// address the caller can clone from, or "" for none
 	// (see sshURL).
 	ssh string
+	// outpostApp is our name in Outpost when its gateway fronts us, where
+	// git over HTTPS signs in with an Outpost access token; "" otherwise.
+	outpostApp string
 	// owner is the caller's own author emails, for telling their commits
 	// from everyone else's: the email Outpost's sign-in gives, if any.
 	owner []string
@@ -144,12 +147,28 @@ type RepoInfo struct {
 	MirrorAutoSync *bool `json:"mirror_auto_sync,omitempty"`
 	// LastCommit is the newest commit on any branch, and its branch.
 	LastCommit *LatestCommit `json:"last_commit,omitempty"`
+	// OpenPulls counts open and draft pull requests, for the tab. Only the
+	// pages fill it in.
+	OpenPulls int `json:"-"`
 }
 
 // CloneURLs are the ways to clone a repository.
 type CloneURLs struct {
 	SSH   string `json:"ssh,omitempty"`
 	HTTPS string `json:"https,omitempty"`
+	// HTTPSSetup is the git config command that makes HTTPS clones work,
+	// when they need one: behind Outpost's gateway, git has to send an
+	// Outpost access token in the Outpost-Token header.
+	HTTPSSetup string `json:"https_setup,omitempty"`
+	// HTTPSSetupPrompt is HTTPSSetup as the page offers it to paste: it
+	// reads the token without showing it, so nothing has to be edited by
+	// hand, a placeholder can't be saved by mistake, and the token stays
+	// out of the shell's history.
+	HTTPSSetupPrompt string `json:"-"`
+	// HTTPSSetupUndo is the git config command that removes the token.
+	HTTPSSetupUndo string `json:"-"`
+	// OutpostApp is the app an Outpost access token has to reach.
+	OutpostApp string `json:"-"`
 	// SSHHidden says the server serves SSH but no address for it is known
 	// that would work for this caller, so an admin can be told what to set.
 	SSHHidden bool `json:"-"`
@@ -401,8 +420,28 @@ func (b *browser) cloneURLs(name string) CloneURLs {
 	}
 	if b.base != "" {
 		c.HTTPS = b.base + "/" + name + ".git"
+		if b.outpostApp != "" {
+			key := shellWord("http." + b.base + "/.extraHeader")
+			c.HTTPSSetup = `git config --global ` + key + ` "Outpost-Token: <your token>"`
+			c.HTTPSSetupPrompt = `printf 'Outpost token: ' && read -rs T && git config --global ` + key + ` "Outpost-Token: $T"; unset T; echo`
+			c.HTTPSSetupUndo = `git config --global --unset ` + key
+			c.OutpostApp = b.outpostApp
+		}
 	}
 	return c
+}
+
+// plainShellWord is what a shell reads as one word, unchanged.
+var plainShellWord = regexp.MustCompile(`^[A-Za-z0-9._:/@%+=,-]+$`)
+
+// shellWord quotes s for a command people paste into a shell, when it needs
+// it. The address in a clone command comes from the request, and an IPv6
+// host's brackets are a glob pattern to the shell (zsh refuses the command).
+func shellWord(s string) string {
+	if plainShellWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // revPattern is what a revision may look like: a ref name or a hash, never

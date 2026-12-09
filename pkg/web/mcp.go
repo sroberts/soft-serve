@@ -7,14 +7,17 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/config"
+	"github.com/charmbracelet/soft-serve/pkg/proto"
 	"github.com/charmbracelet/soft-serve/pkg/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// MCP over the Streamable HTTP transport at /mcp: read-only tools over the
-// same view as the web pages and the REST API, answering with what the
-// caller may read.
+// MCP over the Streamable HTTP transport at /mcp: tools over the same view
+// as the web pages and the REST API, answering with what the caller may
+// read. The repository tools only read; the issue tools (mcp_issues.go) can
+// also create and change issues, as the caller.
 
 type callerKey struct{}
 
@@ -23,9 +26,8 @@ func mcpHandler(v *outpostVerifier) http.Handler {
 	cache := mcp.NewSchemaCache()
 	stream := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
-		b := newBrowser(r.Context(), c.user, cloneBase(r, v), sshURL(config.FromContext(r.Context()), r))
-		b.owner = ownerFor(r.Context(), c.outpostEmail)
-		return newMCPServer(b, c.outpostUser, cache)
+		b := newCallerBrowser(r, c, v)
+		return newMCPServer(b, c.outpostUser, cache, mcpWrites(r.Context(), c))
 	}, &mcp.StreamableHTTPOptions{
 		// Each request stands alone, so a restart loses nothing, and there
 		// is no session state for a portal that drops cookies to break.
@@ -49,16 +51,32 @@ func mcpHandler(v *outpostVerifier) http.Handler {
 			writeAPIError(w, http.StatusUnauthorized, "invalid credentials")
 			return
 		}
-		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
+		ctx := context.WithValue(r.Context(), callerKey{}, c)
+		ctx = audit.WithOrigin(ctx, audit.Origin{Interface: audit.MCP, Gateway: c.outpostUser})
+		h.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-const mcpInstructions = `Read-only access to the Git repositories on this Soft Serve server.
+// mcpWrites reports whether the caller gets the tools that change things:
+// only when the server turns them on, and never for a read-only token.
+func mcpWrites(ctx context.Context, c caller) bool {
+	cfg := config.FromContext(ctx)
+	return cfg != nil && cfg.HTTP.MCPWrites && !proto.IsReadOnly(c.user)
+}
+
+const mcpInstructions = `The Git repositories on this Soft Serve server, their issues and pull requests.
 Start with list_repositories, or search_code inside one. A repository name
 may contain slashes. Every
 tool that takes a ref accepts a branch, a tag or a commit hash, and uses the
 default branch when it is left out. Files and patches longer than 1 MiB are
-cut off, and say so.`
+cut off, and say so. The repository tools only read.` + issueToolsGuide + pullToolsGuide
+
+// mcpReadOnlyNote ends the instructions when the tools that change things
+// are off.
+const mcpReadOnlyNote = `
+
+The tools that create and change issues and pull requests are turned off for you on this
+server, so you can read but not change anything here.`
 
 func readOnly(title string) *mcp.ToolAnnotations {
 	f := false
@@ -167,9 +185,15 @@ type mcpError string
 
 func (e mcpError) Error() string { return string(e) }
 
-func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache) *mcp.Server {
+// newMCPServer is the MCP server for one caller. writes adds the tools
+// that change things.
+func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache, writes bool) *mcp.Server {
+	instructions := mcpInstructions
+	if !writes {
+		instructions += mcpReadOnlyNote
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "soft-serve", Title: b.cfg.Name, Version: version.Version}, &mcp.ServerOptions{
-		Instructions: mcpInstructions,
+		Instructions: instructions,
 		SchemaCache:  cache,
 	})
 
@@ -313,6 +337,8 @@ func newMCPServer(b *browser, outpostUser string, cache *mcp.SchemaCache) *mcp.S
 		return collaboratorList{Collaborators: cs}, err
 	}))
 
+	addIssueTools(s, b, writes)
+	addPullTools(s, b, writes)
 	return s
 }
 

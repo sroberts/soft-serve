@@ -1,4 +1,4 @@
-{{define "formerror"}}{{if .}}<p class="formerror" role="alert">{{.}}</p>{{end}}{{end}}
+{{define "formerror"}}{{if .}}<p class="formerror" role="alert">{{icon "alert"}}{{.}}</p>{{end}}{{end}}
 
 {{define "newrepo"}}{{template "head" .}}
 {{with .Data}}
@@ -14,7 +14,8 @@
     <label class="check"><input type="radio" name="source" value=""{{if eq .Source ""}} checked{{end}}> <span>Nothing: an empty repository</span></label>
     <label class="check"><input type="radio" name="source" value="fork"{{if eq .Source "fork"}} checked{{end}}> <span>Fork a remote: copy it once, then it's yours and never pulls from there again</span></label>
     <label class="check"><input type="radio" name="source" value="mirror"{{if eq .Source "mirror"}} checked{{end}}> <span>Mirror a remote: keep following it, read-only here</span></label>
-    <label class="field importonly">Remote URL
+    {{/* Shown only for a fork or mirror, so it can't carry required: a hidden required field would block the empty-repository case. The hint says it instead, and the server checks. */}}
+    <label class="field importonly">Remote URL <span class="hint">required for a fork or mirror</span>
       <input type="url" name="remote" value="{{.Remote}}" placeholder="https://github.com/owner/project.git" inputmode="url" autocomplete="off" spellcheck="false">
     </label>
     <label class="check mirroronly"><input type="checkbox" name="auto_sync"{{if .AutoSync}} checked{{end}}> <span>Sync on the server's schedule. Unchecked, it syncs only when you ask.</span></label>
@@ -22,15 +23,17 @@
   </fieldset>
   <fieldset>
     <legend>Repository</legend>
-    <label class="field">Name <span class="hint">letters, numbers, <code>-</code> <code>_</code> <code>.</code>, and <code>/</code> for groups</span>
-      <input type="text" name="name" value="{{.Name}}" required maxlength="200" autocomplete="off" spellcheck="false" autofocus>
+    {{/* Not required in the markup: a fork or mirror may leave it empty to take the remote's. The server asks for one when starting empty. */}}
+    <label class="field">Name <span class="hint">letters, numbers, <code>-</code> <code>_</code> <code>.</code>, and <code>/</code> for groups<span class="importonly">; leave empty to use the remote's</span></span>
+      <input type="text" name="name" value="{{.Name}}" maxlength="200" autocomplete="off" spellcheck="false" autofocus>
     </label>
-    <label class="field">Project name <span class="hint">optional</span>
+    <label class="field notmirror">Project name <span class="hint">optional<span class="importonly">; empty copies the remote's</span></span>
       <input type="text" name="project_name" value="{{.ProjectName}}" maxlength="200">
     </label>
-    <label class="field">Description <span class="hint">optional</span>
+    <label class="field notmirror">Description <span class="hint">optional<span class="importonly">; empty copies the remote's</span></span>
       <input type="text" name="description" value="{{.Description}}" maxlength="500">
     </label>
+    <p class="note mirroronly">A mirror copies its project name and description from the remote, and keeps them in step each time it syncs.</p>
     <label class="check"><input type="checkbox" name="private"{{if .Private}} checked{{end}}> <span>Private: only collaborators and admins can see it</span></label>
     <label class="check"><input type="checkbox" name="hidden"{{if .Hidden}} checked{{end}}> <span>Hidden: left out of repository lists</span></label>
   </fieldset>
@@ -48,10 +51,10 @@
 <form class="manage" method="post" action="{{repoURL $r.Name "settings" "" ""}}">
   <fieldset>
     <legend>General</legend>
-    <label class="field">Project name
+    <label class="field">Project name{{if $r.Mirror}} <span class="hint">replaced by the remote's on each sync, when it has one</span>{{end}}
       <input type="text" name="project_name" value="{{$r.ProjectName}}" maxlength="200">
     </label>
-    <label class="field">Description
+    <label class="field">Description{{if $r.Mirror}} <span class="hint">replaced by the remote's on each sync, when its host reports one</span>{{end}}
       <input type="text" name="description" value="{{$r.Description}}" maxlength="500">
     </label>
     {{if $r.Branches}}<label class="field">Default branch
@@ -110,7 +113,7 @@
     {{with .TypeName}}<label class="field"><span>Type <code>{{.}}</code> to confirm</span>
       <input type="text" name="confirm" value="{{$.Data.Typed}}" required pattern="{{confirmPattern .}}" title="Type {{.}} exactly" autocomplete="off" autocapitalize="off" spellcheck="false"{{if $.Data.TypeErr}} aria-invalid="true" aria-describedby="confirm-error"{{end}}>
     </label>
-    {{with $.Data.TypeErr}}<p class="formerror" id="confirm-error" role="alert">{{.}}</p>{{end}}{{end}}
+    {{with $.Data.TypeErr}}<p class="formerror" id="confirm-error" role="alert">{{icon "alert"}}{{.}}</p>{{end}}{{end}}
     <div class="actions"><button type="submit" class="danger">{{.Button}}</button> <a class="button secondary" href="{{.Cancel}}">Cancel</a></div>
   </form>
 </section>

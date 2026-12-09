@@ -9,6 +9,7 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/git"
@@ -255,6 +256,9 @@ func gitRunE(cmd *cobra.Command, args []string) error {
 			logger.Error("failed to ensure default branch", "err", err, "repo", name)
 			return git.ErrSystemMalfunction
 		}
+		if created {
+			be.RecordChangeFrom(ctx, audit.Origin{Interface: audit.SSH}, user, "repo.create", name, "by push")
+		}
 
 		receivePackCounter.WithLabelValues(name).Inc()
 
@@ -344,6 +348,7 @@ func buildGitEnv(ctx context.Context, cfg *config.Config, user proto.User, name 
 	}
 
 	envs = append(envs, cfg.Environ()...)
+	envs = append(envs, audit.Environ(audit.Origin{Interface: audit.SSH})...)
 
 	// Add GIT_PROTOCOL from session.
 	if sess := sshutils.SessionFromContext(ctx); sess != nil {

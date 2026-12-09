@@ -150,6 +150,11 @@ http:
 {{- end }}
   #   - "you@example.com, you@laptop.local"
 
+  # Offer the MCP tools that change things (create_issue, update_issue,
+  # delete_issue and the rest) at /mcp. Off by default, so an agent can only
+  # read until you allow it to write. They act with the caller's access.
+  mcp_writes: {{ .HTTP.MCPWrites }}
+
 # The stats server configuration.
 stats:
   # Enable the stats server.
@@ -160,12 +165,10 @@ stats:
 
 # The database configuration.
 db:
-  # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
+  # The database driver to use. Only "sqlite" is supported.
   driver: "{{ .DB.Driver }}"
-  # The database data source name.
-  # This is driver specific and can be a file path or connection string.
-  # Make sure foreign key support is enabled when using SQLite.
+  # The SQLite database file, relative to the data path unless absolute.
+  # Make sure foreign key support is enabled.
   data_source: "{{ .DB.DataSource }}"
 
 # Git LFS configuration.

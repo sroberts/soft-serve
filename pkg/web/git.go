@@ -17,6 +17,7 @@ import (
 	"charm.land/log/v2"
 	gitb "github.com/charmbracelet/soft-serve/git"
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/git"
@@ -33,6 +34,10 @@ type GitRoute struct {
 	method  []string
 	handler http.HandlerFunc
 	path    string
+	// verifier checks Outpost identity tokens, when the gateway fronts us.
+	verifier *outpostVerifier
+	// cop says whether a browser sent the request from another site.
+	cop *http.CrossOriginProtection
 }
 
 var _ http.Handler = GitRoute{}
@@ -54,7 +59,7 @@ func (g GitRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	withAccess(g.handler)(w, r)
+	withAccess(g.verifier, g.cop, g.handler)(w, r)
 }
 
 var (
@@ -103,17 +108,26 @@ func withParams(next http.Handler) http.Handler {
 	})
 }
 
-// GitController is a router for git services.
-func GitController(_ context.Context, r *mux.Router) {
+// GitController is a router for git services. v checks Outpost identity
+// tokens, when the gateway fronts us, and is nil otherwise.
+//
+// Behind the gateway a request can be someone's because of their browser's
+// session cookie, so another site could make a push on their behalf; the
+// routes refuse requests a browser says come from another site, as the API's
+// do. git itself sends neither Origin nor Sec-Fetch-Site, so it isn't affected.
+func GitController(ctx context.Context, r *mux.Router, v *outpostVerifier) {
+	cop := crossOriginProtection(ctx)
 	basePrefix := "/{repo:.*}"
 	for _, route := range gitRoutes {
+		route.verifier = v
+		route.cop = cop
 		// NOTE: withParam must always be the outermost wrapper, otherwise the
 		// request vars will not be set.
-		r.Handle(basePrefix+route.path, withParams(route))
+		r.Handle(basePrefix+route.path, withParams(cop.Handler(route)))
 	}
 
 	// Handle go-get. Any other GET of a repository path is a web page.
-	r.Handle(basePrefix, withParams(withCaller(http.HandlerFunc(GoGetHandler)))).Methods(http.MethodGet).Queries("go-get", "1")
+	r.Handle(basePrefix, withParams(withCaller(v, http.HandlerFunc(GoGetHandler)))).Methods(http.MethodGet).Queries("go-get", "1")
 }
 
 var gitRoutes = []GitRoute{
@@ -198,11 +212,24 @@ func askCredentials(w http.ResponseWriter, _ *http.Request) {
 
 // identify stores the authenticated caller in the request context and
 // returns the authentication error, if any.
-func identify(r *http.Request) (*http.Request, error) {
+//
+// Credentials in Authorization come first. Without them, and behind Outpost's
+// gateway, the caller is the Soft Serve user named by the verified
+// X-Outpost-Identity token: how git reaches us there, sending an Outpost
+// access token the gateway exchanges for one. An Outpost user with no Soft
+// Serve account of that name is anonymous, as on the web pages.
+func identify(r *http.Request, v *outpostVerifier) (*http.Request, error) {
 	ctx := r.Context()
 	logger := log.FromContext(ctx)
 
-	user, err := authenticate(r, mux.Vars(r)["repo"])
+	var user proto.User
+	var err error
+	origin := audit.Origin{Interface: audit.HTTP}
+	if v != nil && !hasSoftServeCredentials(r) {
+		user, origin.Gateway, err = gatewayUser(r, v)
+	} else {
+		user, err = authenticate(r, mux.Vars(r)["repo"])
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidToken):
@@ -216,7 +243,23 @@ func identify(r *http.Request) (*http.Request, error) {
 		logger.Debug("authenticated", "username", user.Username())
 	}
 
-	return r.WithContext(proto.WithUserContext(ctx, user)), err
+	ctx = audit.WithOrigin(proto.WithUserContext(ctx, user), origin)
+	return r.WithContext(ctx), err
+}
+
+// gatewayUser is the Soft Serve user the gateway's identity token names, or
+// proto.ErrUserNotFound when there is no valid token or no such user, so the
+// caller is anonymous (see gatewayIdentity). It also returns the verified
+// Outpost username, if any, for the audit log.
+func gatewayUser(r *http.Request, v *outpostVerifier) (proto.User, string, error) {
+	id, ok := gatewayIdentity(r, v)
+	if !ok {
+		return nil, "", proto.ErrUserNotFound
+	}
+	if u := softServeUser(r.Context(), id.name); u != nil {
+		return u, id.name, nil
+	}
+	return nil, id.name, proto.ErrUserNotFound
 }
 
 // badCredentials reports whether the caller sent credentials that failed.
@@ -340,9 +383,9 @@ func requireCaller(w http.ResponseWriter, r *http.Request) bool {
 
 // withCaller authenticates the caller without authorizing a repository.
 // Handlers behind it must check access to any repository they reveal.
-func withCaller(next http.Handler) http.HandlerFunc {
+func withCaller(v *outpostVerifier, next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r, err := identify(r)
+		r, err := identify(r, v)
 		if !requireCaller(w, r) {
 			return
 		}
@@ -358,9 +401,12 @@ func withCaller(next http.Handler) http.HandlerFunc {
 
 // withAccess authenticates the caller and authorizes them for the requested
 // repository.
-func withAccess(next http.Handler) http.HandlerFunc {
+//
+// cop judges whether a request a browser sent comes from another site; see
+// fromElsewhere.
+func withAccess(v *outpostVerifier, cop *http.CrossOriginProtection, next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r, err := identify(r)
+		r, err := identify(r, v)
 		if !requireCaller(w, r) {
 			return
 		}
@@ -381,6 +427,18 @@ func withAccess(next http.Handler) http.HandlerFunc {
 			return
 		}
 
+		// A read-only token never pushes or writes to LFS. This is decided
+		// before the repository is looked up, so the answer is the same
+		// whether it exists or not.
+		if proto.IsReadOnly(user) && (service == git.ReceivePackService || lfsJSON && lfsNeedsWrite(file, r.Method)) {
+			if lfsJSON {
+				renderJSON(w, http.StatusForbidden, lfs.ErrorResponse{Message: proto.ErrReadOnlyToken.Error()})
+			} else {
+				renderForbidden(w, r)
+			}
+			return
+		}
+
 		// repo is nil unless the caller may read it, so a private and a
 		// missing repository are already indistinguishable here.
 		repo, accessLevel := be.Readable(ctx, repoName, user)
@@ -388,7 +446,15 @@ func withAccess(next http.Handler) http.HandlerFunc {
 		ctx = access.WithContext(ctx, accessLevel)
 		r = r.WithContext(ctx)
 
-		switch authorize(service, file, r.Method, repo != nil, accessLevel, user == nil, badCredentials(err)) {
+		verdict := authorize(service, file, r.Method, repo != nil, accessLevel, user == nil, badCredentials(err))
+		if verdict == createThenServe && fromElsewhere(cop, r) {
+			// The ref advertisement is a GET, which cop lets through,
+			// so a page elsewhere could otherwise create a repository
+			// as whoever's cookie the browser sends. Answer as for any
+			// repository the caller can't see.
+			verdict = denyUnreadable
+		}
+		switch verdict {
 		case createThenServe:
 			var cerr error
 			repo, cerr = be.CreateRepository(ctx, repoName, user, proto.RepositoryOptions{})
@@ -397,6 +463,7 @@ func withAccess(next http.Handler) http.HandlerFunc {
 				renderInternalServerError(w, r)
 				return
 			}
+			be.RecordChange(ctx, user, "repo.create", repo.Name(), "by push")
 
 			ctx = proto.WithRepositoryContext(ctx, repo)
 			r = r.WithContext(ctx)
@@ -419,6 +486,19 @@ func withAccess(next http.Handler) http.HandlerFunc {
 
 		next.ServeHTTP(w, r)
 	}
+}
+
+// fromElsewhere reports whether a browser says r comes from a site cop
+// doesn't trust, whatever r's method: cop itself only judges requests whose
+// method isn't safe, and a GET that creates a repository isn't safe. git sends
+// neither Origin nor Sec-Fetch-Site, so it is never refused here.
+func fromElsewhere(cop *http.CrossOriginProtection, r *http.Request) bool {
+	if cop == nil {
+		return false
+	}
+	asWrite := *r
+	asWrite.Method = http.MethodPost
+	return cop.Check(&asWrite) != nil
 }
 
 //nolint:revive
@@ -466,6 +546,8 @@ func serviceRpc(w http.ResponseWriter, r *http.Request) {
 			"SOFT_SERVE_USERNAME=" + user.Username(),
 		}...)
 	}
+	// The update hook records each ref a push changes, and where from.
+	cmd.Env = append(cmd.Env, audit.Environ(audit.FromContext(ctx))...)
 	if len(version) != 0 {
 		cmd.Env = append(cmd.Env, []string{
 			fmt.Sprintf("GIT_PROTOCOL=%s", version),

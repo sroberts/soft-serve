@@ -127,6 +127,13 @@ type HTTPConfig struct {
 	// entry lists a group's emails, separated by commas; in the environment,
 	// groups are separated by semicolons.
 	AuthorAliases []string `env:"AUTHOR_ALIASES" envSeparator:";" yaml:"author_aliases"`
+
+	// MCPWrites turns on the MCP tools that change things: creating,
+	// updating, commenting on and deleting issues, and the like. They are
+	// off by default, so connecting an agent can't change anything unless
+	// an admin has allowed it. Even when on, they act with the caller's
+	// access, and a read-only access token never gets them.
+	MCPWrites bool `env:"MCP_WRITES" yaml:"mcp_writes"`
 }
 
 // StatsConfig is the configuration for the stats server.
@@ -276,6 +283,7 @@ func (c *Config) Environ() []string {
 		fmt.Sprintf("SOFT_SERVE_HTTP_CORS_ALLOWED_ORIGINS=%s", strings.Join(c.HTTP.CORS.AllowedOrigins, ",")),
 		fmt.Sprintf("SOFT_SERVE_HTTP_CORS_ALLOWED_METHODS=%s", strings.Join(c.HTTP.CORS.AllowedMethods, ",")),
 		fmt.Sprintf("SOFT_SERVE_HTTP_AUTHOR_ALIASES=%s", strings.Join(c.HTTP.AuthorAliases, ";")),
+		fmt.Sprintf("SOFT_SERVE_HTTP_MCP_WRITES=%t", c.HTTP.MCPWrites),
 		fmt.Sprintf("SOFT_SERVE_STATS_ENABLED=%t", c.Stats.Enabled),
 		fmt.Sprintf("SOFT_SERVE_STATS_LISTEN_ADDR=%s", c.Stats.ListenAddr),
 		fmt.Sprintf("SOFT_SERVE_LOG_FORMAT=%s", c.Log.Format),
@@ -543,7 +551,16 @@ func (c *Config) Validate() error {
 		c.HTTP.TLSCertPath = filepath.Join(c.DataPath, c.HTTP.TLSCertPath)
 	}
 
-	if strings.HasPrefix(c.DB.Driver, "sqlite") && !filepath.IsAbs(c.DB.DataSource) {
+	switch c.DB.Driver {
+	case "sqlite":
+	case "":
+		c.DB.Driver = "sqlite"
+	case "postgres", "postgresql":
+		return fmt.Errorf("db.driver: Postgres is no longer supported; use \"sqlite\" (the last release with Postgres is v0.16.x)")
+	default:
+		return fmt.Errorf("db.driver: %q is not supported; use \"sqlite\"", c.DB.Driver)
+	}
+	if !filepath.IsAbs(c.DB.DataSource) {
 		c.DB.DataSource = filepath.Join(c.DataPath, c.DB.DataSource)
 	}
 

@@ -199,7 +199,7 @@ func TestUIAdminDelete(t *testing.T) {
 	for _, typed := range []string{"", "strange", "Stranger"} {
 		w = f.post("/-/admin/users/stranger/delete", auth, url.Values{"confirm": {typed}})
 		wantStatus(t, w, http.StatusBadRequest, "wrong name "+typed)
-		has(t, w, esc("That isn't the name."), `name="confirm"`)
+		has(t, w, esc("That isn't the name."), `name="confirm"`, `href="/-/admin/users/stranger">Cancel</a>`)
 		if _, err := f.be.User(f.ctx, "stranger"); err != nil {
 			t.Fatalf("deleted typing %q", typed)
 		}

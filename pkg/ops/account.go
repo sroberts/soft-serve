@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,9 @@ type AccessToken struct {
 	Name      string     `json:"name"`
 	CreatedAt time.Time  `json:"created_at"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// Write is whether the token can change things. Without it, the token
+	// can only read, and every change asked with it is refused.
+	Write bool `json:"write"`
 }
 
 // Expired reports whether the token has expired by now.
@@ -51,6 +55,9 @@ type CreateToken struct {
 	Name string `json:"name"`
 	// ExpiresAt is when the token stops working; nil means never.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// Write gives the token write access: it can do whatever its user
+	// can. Without it, the token can only read.
+	Write bool `json:"write,omitempty"`
 }
 
 // NewToken is a token just created. Token is shown this once; the server
@@ -100,7 +107,11 @@ func accountOf(u proto.User) Account {
 }
 
 // AddPublicKey implements Service.
-func (l *Local) AddPublicKey(ctx context.Context, key string) (PublicKey, error) {
+func (l *Local) AddPublicKey(ctx context.Context, key string) (ret PublicKey, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "account.key.add", l.selfName(), ret.Fingerprint) }()
 	u, err := l.self(ctx)
 	if err != nil {
 		return PublicKey{}, err
@@ -127,7 +138,11 @@ func (l *Local) addKey(ctx context.Context, u proto.User, key string) (PublicKey
 }
 
 // RemovePublicKey implements Service.
-func (l *Local) RemovePublicKey(ctx context.Context, key string) error {
+func (l *Local) RemovePublicKey(ctx context.Context, key string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "account.key.remove", l.selfName(), keyDetail(key)) }()
 	u, err := l.self(ctx)
 	if err != nil {
 		return err
@@ -188,7 +203,7 @@ func (l *Local) AccessTokens(ctx context.Context) ([]AccessToken, error) {
 }
 
 func tokenOut(t proto.AccessToken) AccessToken {
-	at := AccessToken{ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.UTC()}
+	at := AccessToken{ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.UTC(), Write: t.Write}
 	if !t.ExpiresAt.IsZero() {
 		e := t.ExpiresAt.UTC()
 		at.ExpiresAt = &e
@@ -197,7 +212,11 @@ func tokenOut(t proto.AccessToken) AccessToken {
 }
 
 // CreateAccessToken implements Service.
-func (l *Local) CreateAccessToken(ctx context.Context, opts CreateToken) (NewToken, error) {
+func (l *Local) CreateAccessToken(ctx context.Context, opts CreateToken) (ret NewToken, err error) {
+	if err = l.change(); err != nil {
+		return ret, err
+	}
+	defer func() { l.audited(ctx, err, "account.token.create", l.selfName(), tokenDetail(ret)) }()
 	u, err := l.self(ctx)
 	if err != nil {
 		return NewToken{}, err
@@ -217,11 +236,11 @@ func (l *Local) CreateAccessToken(ctx context.Context, opts CreateToken) (NewTok
 	if err != nil {
 		return NewToken{}, err
 	}
-	tok, err := l.be.CreateAccessToken(ctx, u, name, expires)
+	tok, err := l.be.CreateAccessToken(ctx, u, name, expires, opts.Write)
 	if err != nil {
 		return NewToken{}, err
 	}
-	out := NewToken{Token: tok, AccessToken: AccessToken{Name: name, CreatedAt: time.Now().UTC()}}
+	out := NewToken{Token: tok, AccessToken: AccessToken{Name: name, CreatedAt: time.Now().UTC(), Write: opts.Write}}
 	if !expires.IsZero() {
 		e := expires.UTC()
 		out.ExpiresAt = &e
@@ -240,7 +259,11 @@ func (l *Local) CreateAccessToken(ctx context.Context, opts CreateToken) (NewTok
 
 // DeleteAccessToken implements Service. A token of someone else's is
 // reported as not found, the same as one that doesn't exist.
-func (l *Local) DeleteAccessToken(ctx context.Context, id int64) error {
+func (l *Local) DeleteAccessToken(ctx context.Context, id int64) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "account.token.delete", l.selfName(), "id "+strconv.FormatInt(id, 10)) }()
 	u, err := l.self(ctx)
 	if err != nil {
 		return err
@@ -256,7 +279,11 @@ func (l *Local) DeleteAccessToken(ctx context.Context, id int64) error {
 }
 
 // SetUsername implements Service.
-func (l *Local) SetUsername(ctx context.Context, username string) error {
+func (l *Local) SetUsername(ctx context.Context, username string) (err error) {
+	if err = l.change(); err != nil {
+		return err
+	}
+	defer func() { l.audited(ctx, err, "account.rename", l.selfName(), "to "+username) }()
 	u, err := l.self(ctx)
 	if err != nil {
 		return err

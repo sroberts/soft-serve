@@ -4,9 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
 )
@@ -27,6 +29,7 @@ import (
 //	/-/admin/users/{name}/rename           rename (POST)
 //	/-/admin/users/{name}/delete           delete, after confirming
 //	/-/admin/settings                      anon-access and allow-keyless
+//	/-/admin/audit                         the audit log, newest first
 
 const (
 	adminUsersURL    = "/-/admin/users"
@@ -68,6 +71,8 @@ func (h uiHandler) admin(w http.ResponseWriter, r *http.Request, b *browser, p p
 		h.adminUsers(w, r, b, p)
 	case rest == "settings":
 		h.adminSettings(w, r, b, p)
+	case rest == "audit":
+		h.adminAudit(w, r, b, p)
 	case strings.HasPrefix(rest, "users/"):
 		name, action, _ := strings.Cut(strings.TrimPrefix(rest, "users/"), "/")
 		h.adminUser(w, r, b, p, name, action)
@@ -378,6 +383,61 @@ func (h uiHandler) adminSettings(w http.ResponseWriter, r *http.Request, b *brow
 		d.Settings = now
 	}
 	h.renderForm(w, r, b, p, "admin-settings", err, func(m string) { d.Err = m })
+}
+
+// --- Audit log ---
+
+// auditRow is an audit log entry as the page shows it.
+type auditRow struct {
+	ops.AuditEntry
+	// Via names the interface for people.
+	Via string
+}
+
+type adminAuditData struct {
+	Entries    []auditRow
+	Total      int64
+	Prev, Next int
+}
+
+// interfaceLabels name the interfaces a change can come through.
+var interfaceLabels = map[string]string{
+	audit.Web:  "web",
+	audit.REST: "REST API",
+	audit.MCP:  "MCP",
+	audit.SSH:  "SSH",
+	audit.HTTP: "git over HTTP",
+}
+
+func (h uiHandler) adminAudit(w http.ResponseWriter, r *http.Request, b *browser, p page) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		h.fail(w, r, p, errNotFound)
+		return
+	}
+	p.Tab = "audit"
+	p.Title = "Audit log"
+	pg, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	al, err := b.service().AuditLog(r.Context(), pg, 0)
+	if err != nil {
+		h.opsFail(w, r, b, p, err)
+		return
+	}
+	d := &adminAuditData{Total: al.Total, Entries: make([]auditRow, 0, len(al.Entries))}
+	for _, e := range al.Entries {
+		via := interfaceLabels[e.Interface]
+		if via == "" {
+			via = e.Interface
+		}
+		d.Entries = append(d.Entries, auditRow{AuditEntry: e, Via: via})
+	}
+	if al.Page > 1 {
+		d.Prev = al.Page - 1
+	}
+	if int64(al.Page*al.PerPage) < al.Total {
+		d.Next = al.Page + 1
+	}
+	p.Data = d
+	h.render(w, r, "admin-audit", p)
 }
 
 // adminConfirmKey asks before one of a user's keys is removed.

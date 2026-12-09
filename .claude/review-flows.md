@@ -15,7 +15,9 @@ Check every flow at 1280px and at 390px (phone) wide.
 ## 2. Repository navigation (phone layout)
 1. Open `/icecream` at 390px.
 2. Expect the repository tabs on one row that scrolls sideways, fading at the
-   edge, with the branch pill at the end; no horizontal page scroll.
+   edge, then **Manage** (owners only) and the branch pill, both always in
+   view; no horizontal page scroll. On touch, a branch's or tag's `.zip` and
+   `.tar.gz` are easy to tap apart.
 3. Expect **Go to file** across the row at the repository's root, and the
    clone/push commands wrapping with a hanging indent rather than
    overflowing, selectable whole. The download line's ref stays inline.
@@ -38,7 +40,8 @@ Check every flow at 1280px and at 390px (phone) wide.
 1. Open `/-/new`.
 2. Expect remote, Git LFS and sync options hidden until **Fork** or
    **Mirror** is chosen, then shown, with no "Mirror only:"/"Fork or mirror:"
-   prefixes.
+   prefixes; Remote URL says it's required. Submitting a mirror with no URL
+   is refused with "Give the address to import from."
 3. Create `scratch`. Expect its summary page.
 
 ## 6. Repository settings and delete
@@ -50,8 +53,9 @@ Check every flow at 1280px and at 390px (phone) wide.
 5. On `mirror-cone`, expect the question to name the mirror's remote.
 
 ## 7. Access and webhooks
-1. Open `/icecream/-/access`. Add `alice`, then remove her (one step, no
-   confirmation).
+1. Open `/icecream/-/access`. Add `alice`, then remove her: one step, no
+   confirmation, and the notice offers **Add them back** at her old level.
+   Use it: she's back.
 2. Open `/icecream/-/webhooks`. Expect events described in words with the
    event name in small mono beside each.
 
@@ -63,3 +67,55 @@ Check every flow at 1280px and at 390px (phone) wide.
 ## 9. Admin
 1. Open `/-/admin`. Expect users and settings.
 2. Delete `alice`: expect her username must be typed; a wrong name is refused.
+
+## 10. Issues
+1. Open `/icecream/-/issues`. Expect open issues grouped by status (In Review,
+   In Progress, Todo, Backlog), each row with its priority, identifier
+   (ICE-2), status, title, labels and assignee; the scope tabs, filters and
+   **New issue**.
+2. Create one from **New issue** with a label that doesn't exist yet: it's
+   created, and the issue page says so.
+3. On an issue, change status, priority, project and cycle from the side
+   panel's menus: each changes in place, and the toast offers Undo. With a
+   second user, open **Labels and more** and give an unknown assignee: the
+   form stays open and says no user has that name. Fix it and save: the
+   activity records each change.
+4. Comment, edit the comment, delete it (with a confirmation).
+5. Open `/-/issues`: every open issue across the repositories you can read.
+6. At 390px, rows wrap under their title and the properties sit above the
+   description.
+
+## 11. Projects and cycles
+1. From Issues, switch to **Projects**. Add one with a target date before
+   its start: refused, and the form keeps what was typed. Fix it and add it.
+2. Put two issues in it (one done) from their property forms. The project's
+   page lists them by status, with "1 of 2 done · 50%"; the list shows it.
+3. Switch to **Cycles**. Add a cycle, then another with no dates: it starts
+   the day after the first ends and runs two weeks. A cycle overlapping
+   another is refused.
+4. Filter the issue list by project and by **Current cycle**.
+
+## 12. Board and shortcuts
+1. Open `/icecream/-/issues/board`: a column per status (no Canceled), all
+   five visible at 1280px, one at a time with the next peeking in at 390px.
+2. Change a card's status from its menu: it moves without the page
+   reloading, and a message says so. With script off, the same menu posts
+   and comes back to the board.
+3. Drag a card to the top of another column with a mouse: it lands there.
+4. On the list: press `j`, then `s`; the row's status menu opens with its
+   current status focused; arrows move; Escape closes it. `?` shows the
+   shortcuts.
+
+## 13. Icons and copy
+1. Open `/icecream`. Expect folders tinted, files outlined, a symlink named
+   "symlink"; tabs with quiet icons at 1280 and none at 390. Open
+   **Clone or download** (chevron turns): each command has a copy button;
+   pressing it shows a check and announces "Copied.".
+2. Open a commit: the full hash has a copy button beside it; changed files
+   show added/modified/deleted/renamed as a mark and a word; each file's
+   header has a turning chevron.
+3. Open `/icecream/-/tree?ref=v0.1`: the ref pill shows a tag mark; on
+   `main` a branch mark.
+4. On an issue, each activity entry has a mark on the rail: the new status
+   or priority itself for those changes, a bubble for comments.
+5. A form error leads with an alert mark; a notice with a check.

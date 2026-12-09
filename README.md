@@ -282,7 +282,7 @@ http:
 # The database configuration.
 db:
   # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
+  # Only "sqlite" is supported.
   driver: "sqlite"
   # The database data source name.
   # This is driver specific and can be a file path or connection string.
@@ -338,31 +338,9 @@ name all in uppercase. Here are some examples:
 
 #### Database Configuration
 
-Soft Serve supports both SQLite and Postgres for its database. Like all other Soft Serve settings, you can change the database _driver_ and _data source_ using either `config.yaml` or environment variables. The default config uses SQLite as the default database driver.
+Soft Serve stores its database in SQLite, in `soft-serve.db` under the data path by default. Like all other Soft Serve settings, you can change the _data source_ using either `config.yaml` or the `SOFT_SERVE_DB_DATA_SOURCE` environment variable. A relative path is taken from the data path.
 
-To use Postgres as your database, first create a Soft Serve database:
-
-```sh
-psql -h<hostname> -p<port> -U<user> -c 'CREATE DATABASE soft_serve'
-```
-
-Then set the database _data source_ to point to your Postgres database. For instance, if you're running Postgres locally, using the default user `postgres` and using a database name `soft_serve`, you would have this config in your config file or environment variable:
-
-```
-db:
-  driver: "postgres"
-  data_source: "postgres://postgres@localhost:5432/soft_serve?sslmode=disable"
-```
-
-Environment variables equivalent:
-
-```sh
-SOFT_SERVE_DB_DRIVER=postgres \
-SOFT_SERVE_DB_DATA_SOURCE="postgres://postgres@localhost:5432/soft_serve?sslmode=disable" \
-soft serve
-```
-
-You can specify a database connection password in the _data source_ url. For example, `postgres://myuser:dbpass@localhost:5432/my_soft_serve_db`.
+Postgres was supported up to v0.16.x and has been removed. A server configured with `driver: "postgres"` refuses to start.
 
 #### LFS Configuration
 
@@ -379,7 +357,7 @@ processes behind their own Tailscale node. Soft Serve follows its service
 spec ([`outpost-service-spec.md`](outpost-service-spec.md)), and
 [`outpost.toml`](outpost.toml) describes it to `outpost add`.
 
-When Outpost starts Soft Serve (it sets `OUTPOST_STORAGE_DIR`), two things
+When Outpost starts Soft Serve (it sets `OUTPOST_STORAGE_DIR`), these things
 change:
 
 - **Every listener binds `127.0.0.1`.** SSH, the Git daemon and HTTP default to
@@ -389,6 +367,9 @@ change:
 - **HTTP listens on `OUTPOST_PORT`.** It takes precedence over `config.yaml`,
   so a port Outpost reassigns takes effect without editing the file.
   `SOFT_SERVE_HTTP_LISTEN_ADDR`, if set, still wins.
+- **Logs are JSON.** Outpost reads each line's level from them. This too is
+  a default written to a new `config.yaml`, so an existing file that says
+  `format: text`, or `SOFT_SERVE_LOG_FORMAT`, still decides.
 
 State lives in `data/` inside the storage directory, so `outpost backup` and
 `outpost restore` cover it. The healthcheck is `/livez`.
@@ -426,9 +407,16 @@ Things to know:
   checks SSH keys as usual. Every connection reaches Soft Serve from
   `127.0.0.1`, so its logs can't tell callers apart by address.
 - **Git over HTTPS goes through the gateway.** Git can't do a browser login, so
-  send an Outpost access token with each request:
-  `git -c http.extraHeader="Outpost-Token: opat_..." clone https://soft-serve.<tailnet>.ts.net/<repo>`.
-  Soft Serve's own HTTP authentication still applies on top.
+  it sends an Outpost access token with each request instead. Make one for
+  the user (`outpost token create <user> --app soft-serve`), then tell git
+  to send it to this server, once per computer:
+  `git config --global http.https://soft-serve.<tailnet>.ts.net/.extraHeader "Outpost-Token: opat_..."`.
+  The gateway swaps the token for an identity token, and you clone, fetch and
+  push as the Soft Serve user with the same name as your Outpost user, with
+  the same access checks as SSH. An Outpost user with no Soft Serve account
+  of that name gets anonymous access. Soft Serve credentials sent in
+  `Authorization` (a Soft Serve access token, say) still take precedence. The
+  clone panel in the web view shows the HTTPS URL and this command.
 - **The Git daemon isn't forwarded.** `git://` has no authentication, so it
   stays on loopback. Set `SOFT_SERVE_GIT_ENABLED=false` if you don't want it at
   all.
@@ -439,7 +427,11 @@ Things to know:
 - **The web view, REST API and MCP use your Outpost login.** Behind the
   gateway, Soft Serve verifies each request's signed `X-Outpost-Identity`
   token and gives you the access of the Soft Serve user with the same name as
-  your Outpost user. If the names differ, rename one, for example
+  your Outpost user. The token must name this service in its `svc` claim
+  (Outpost's `OUTPOST_SERVICE`), so a token the gateway minted for another app
+  can't be replayed here; Soft Serve refuses to start under the gateway
+  without `OUTPOST_SERVICE`. The host a request is addressed to isn't
+  checked: any process on the machine can choose it. If the names differ, rename one, for example
   `ssh soft-serve.<tailnet>.ts.net user set-username admin <outpost-name>`;
   until then you see public repositories only, and the page says so. MCP is
   at `/mcp`; add `mcp_path = "/mcp"` to the manifest and Outpost's portal
@@ -571,17 +563,25 @@ Soft Serve doesn't allow duplicate SSH public keys for users. A public key can b
 
 You can generate user access tokens through the SSH command line interface. Access tokens can have an optional expiration date. Use your access token as the basic auth user to access your Soft Serve repos through HTTP.
 
+A token is read-only unless you create it with `--write`: it can clone,
+fetch and read through the API, MCP and the web view, but every change made
+with it (a push, a REST call that isn't a read, a form on the web view, an
+MCP tool that writes) is refused with 403. Give it write access when it needs
+to change things. Tokens created before read-only tokens existed keep the
+full access they had.
+
 ```sh
-# Create a user token
+# Create a read-only token
 ssh -p 23231 localhost token create 'my new token'
 ss_1234abc56789012345678901234de246d798fghi
 
-# Or with an expiry date
-ssh -p 23231 localhost token create --expires-in 1y 'my other token'
+# Or one that can push and change things, with an expiry date
+ssh -p 23231 localhost token create --write --expires-in 1y 'my other token'
 ss_98fghi1234abc56789012345678901234de246d7
 ```
 
-Now you can access to repos that require `read-write` access.
+With a token that has write access, you can push to repos you have
+`read-write` access to.
 
 ```sh
 git clone http://ss_98fghi1234abc56789012345678901234de246d7@localhost:23232/my-private-repo.git my-private-repo
@@ -661,7 +661,7 @@ with an access token (see [From Your Own Machine](#from-your-own-machine)):
 soft info
 soft pubkey add "$(cat ~/.ssh/id_ed25519.pub)"
 soft pubkey remove SHA256:...   # a key or its fingerprint
-soft token create --expires-in 90d ci
+soft token create --write --expires-in 90d ci
 soft token list
 soft set-username yolo
 ```
@@ -719,7 +719,7 @@ the ones above, and the server applies the same permissions.
 
 ```sh
 export SOFT_SERVE_REMOTE=http://localhost:23232
-export SOFT_SERVE_TOKEN=$(ssh -p 23231 localhost token create laptop)
+export SOFT_SERVE_TOKEN=$(ssh -p 23231 localhost token create --write laptop)
 
 soft repo list
 soft repo create icecream -d 'Scoops'
@@ -788,13 +788,26 @@ You can also *import* repositories from any public remote. Use the `repo import`
 ssh -p 23231 localhost repo import soft-serve https://github.com/charmbracelet/soft-serve
 ```
 
+An import copies the remote as it is. Leave out the repository name and it
+takes the remote's (`soft-serve` above). Its description, and its project name
+where the host has one, are copied from the remote's host when it's GitHub,
+GitLab, Gitea or Forgejo, or another Soft Serve; `--description` and `--name`
+set your own instead.
+
+```sh
+# the same import, named soft-serve
+ssh -p 23231 localhost repo import https://github.com/charmbracelet/soft-serve
+```
+
 A plain import is a *hard fork*: once the repository is cloned its remote is
 dropped, so nothing ties it to where it came from. It's yours to push to, and
 it never pulls from upstream again.
 
 Use `--mirror` or `-m` instead to keep the repository following its remote as
 a *pull* mirror. Mirrors sync on the server's `jobs.mirror_pull` schedule
-(every 10 minutes by default). To sync a mirror only when you ask, import it
+(every 10 minutes by default), and each sync also brings the upstream's
+description and project name across, so they stay the same as the remote's. To
+sync a mirror only when you ask, import it
 with `--auto-sync=false`, or switch it later:
 
 ```sh
@@ -931,6 +944,63 @@ Flags:
   -h, --help   help for webhook
 ```
 
+### Repository issues
+
+Every repository can track issues, after [Linear](https://linear.app). An issue
+is named by the repository's key and a number, such as `ICE-12`; the key comes
+from the repository's name and can be changed (`repo issue key icecream CREAM`
+renames every issue). Issues move along one workflow, _backlog_, _todo_,
+_in progress_, _in review_, _done_, _canceled_, and have a priority (_urgent_,
+_high_, _medium_, _low_ or none), labels, an assignee, a parent issue,
+comments and an activity log.
+
+```sh
+ssh -p 23231 localhost repo issue create icecream Add sprinkles -p high -l topping
+ssh -p 23231 localhost repo issue list --assignee me          # yours, across repositories
+ssh -p 23231 localhost repo issue edit ICE-1 -s in_progress --assignee me
+ssh -p 23231 localhost repo issue comment ICE-1 Halfway there.
+ssh -p 23231 localhost repo issue view ICE-1
+```
+
+Issues can also belong to a **project**, a named body of work with a status
+(planned, started, paused, completed, canceled), a lead, start and target dates,
+and progress counted from its issues, and to a **cycle**, a numbered,
+time-boxed sprint. Cycles follow one another: `repo issue cycle create icecream`
+starts the next one the day after the last ends and runs two weeks. Name a cycle
+by its number, or as `current`, `next` or `previous`.
+
+```sh
+ssh -p 23231 localhost repo issue project create icecream Summer --target 2027-06-01
+ssh -p 23231 localhost repo issue edit ICE-1 --project summer --cycle current
+ssh -p 23231 localhost repo issue list icecream --cycle current
+```
+
+Pushes update issues by themselves:
+
+- a commit that mentions `ICE-12` is linked to it;
+- one on the default branch that says `Fixes ICE-12` (or _closes_, _resolves_)
+  moves it to done;
+- a new branch named for an issue, such as `you/ice-12-sprinkles`, moves it
+  from backlog or todo to in progress.
+
+In the web view, a repository's **Issues** tab lists them by status, with
+filters and search, and each issue has a page for its properties, sub-issues,
+linked commits, activity and comments. The **Board** shows a column per status:
+move a card with its status menu, or drag it with a mouse. **My issues**, in
+the header, lists everything open across your repositories, most urgent first.
+
+The issue views load one small script of the server's own for keyboard
+shortcuts (<kbd>c</kbd> new issue, <kbd>/</kbd> search, <kbd>j</kbd>/<kbd>k</kbd>
+to move, <kbd>s</kbd>/<kbd>p</kbd> for status and priority, <kbd>g</kbd> then
+<kbd>b</kbd> for the board, <kbd>?</kbd> for the rest), menus that change an issue
+without reloading, and dragging on the board. Everything works without it.
+
+Anyone who can read a repository can read its issues. Creating, changing and
+commenting need read-write access; only a comment's author or a repository
+admin can change the comment, and changing the key needs admin access. The
+same issues and rules are in the REST API and the MCP tools below, and in the
+`soft` client.
+
 ## The Web View, REST API and MCP
 
 Soft Serve's HTTP port also serves its repositories three ways, each showing
@@ -991,12 +1061,13 @@ exactly what the caller may read and allowing what they may change:
     with groups separated by `;`.
   - **Your account** (`/-/me`): your user, SSH keys, access tokens (never
     the tokens themselves) and the repositories you can push to. Add and
-    remove keys, create and delete tokens (a new token is shown once), and
+    remove keys, create and delete tokens (a new token is shown once, and
+    is read-only unless you give it write access), and
     change your username. Behind Outpost, where your web sign-in is matched
     to your username, renaming is left to SSH or `soft set-username`.
   - **Admin** (`/-/admin`, server admins only): create, rename and delete
-    users, manage their keys and admin rights, and change the server
-    settings.
+    users, manage their keys and admin rights, change the server
+    settings, and read the [audit log](#the-audit-log).
 - **A REST API** under `/v1`, described by `/v1/openapi.json`. Repository
   names can contain slashes, so the name and the action are separated by
   `/-/`:
@@ -1042,6 +1113,7 @@ exactly what the caller may read and allowing what they may change:
   ```sh
   curl -H "$auth" -d "{\"key\":\"$(cat ~/.ssh/id_ed25519.pub)\"}" http://localhost:23232/v1/me/keys
   curl -H "$auth" -d '{"name":"ci","expires_at":"2027-01-01T00:00:00Z"}' http://localhost:23232/v1/me/tokens
+  curl -H "$auth" -d '{"name":"deploy","write":true}' http://localhost:23232/v1/me/tokens
   curl -H "$auth" -X DELETE http://localhost:23232/v1/me/tokens/3
   curl -H "$auth" -X PATCH -d '{"username":"yolo"}' http://localhost:23232/v1/me
   ```
@@ -1054,6 +1126,17 @@ exactly what the caller may read and allowing what they may change:
   curl -H "$auth" -d '{"username":"beatrice","keys":["ssh-ed25519 AAAA..."]}' http://localhost:23232/v1/users
   curl -H "$auth" -X PATCH -d '{"admin":true}' http://localhost:23232/v1/users/beatrice
   curl -H "$auth" -X PATCH -d '{"anon_access":"no-access"}' http://localhost:23232/v1/settings
+  curl -H "$auth" "http://localhost:23232/v1/audit?page=1&per_page=50"
+  ```
+
+- **Issues** at `/v1/issues` (across repositories; `?assignee=me` for yours),
+  `/v1/issues/ICE-12`, and per repository under `/v1/repos/NAME/-/issues`,
+  `/-/labels`, `/-/projects`, `/-/cycles` and `/-/issue-tracker`. Lists filter by `status`, `priority`,
+  `label`, `assignee`, `parent` and `q`.
+
+  ```sh
+  curl -H "$auth" -d '{"title":"Add sprinkles","priority":"high"}' http://localhost:23232/v1/repos/icecream/-/issues
+  curl -H "$auth" -X PATCH -d '{"status":"done"}' http://localhost:23232/v1/issues/ICE-1
   ```
 
 - **MCP** at `/mcp` (Streamable HTTP), with read-only tools to list
@@ -1062,7 +1145,22 @@ exactly what the caller may read and allowing what they may change:
   author), read a README, list a directory, find files by name, read and
   blame a file, get a commit's diff and signature, compare two refs, search
   the files, get a repository's stats, say who you are (`whoami`), and (for
-  admins) list collaborators. A request that reaches `/mcp` over loopback
+  admins) list collaborators. Its issue tools read as you:
+  `list_issues`, `get_issue`, `get_issue_tracker`, `list_issue_labels`,
+  `list_issue_projects` and `list_issue_cycles`.
+
+  The tools that change things are **off by default**, so connecting an
+  agent can't change anything until an admin allows it. Turn them on with
+  `mcp_writes: true` under `http:` in the config, or
+  `SOFT_SERVE_HTTP_MCP_WRITES=true`. Then MCP also offers `create_issue`,
+  `update_issue`, `comment_on_issue`, `edit_issue_comment`,
+  `create_issue_label`, `create_issue_project`, `update_issue_project`,
+  `create_issue_cycle`, `update_issue_cycle` and `delete_issue` (the one
+  marked destructive). They act with the caller's access, every change is
+  in the [audit log](#the-audit-log), and a caller using a read-only access
+  token never gets them.
+
+  A request that reaches `/mcp` over loopback
   must be addressed to `localhost`, to the host of
   `SOFT_SERVE_HTTP_PUBLIC_URL`, or come through Outpost's login gateway;
   anything else is refused, as a guard against DNS rebinding. Behind a
@@ -1079,6 +1177,32 @@ by Git LFS are shown and served from Soft Serve's LFS store, not as pointers.
 
 Behind Outpost's gateway, pages and the API offer only the SSH clone URL:
 git over HTTPS would need a login the gateway doesn't pass through.
+
+Behind the gateway the pages also wear the operator's Outpost theme: they
+link `/.outpost/theme.css` and take their colours, fonts and corners from it,
+light or dark as the theme says, with Soft Serve's own look as the fallback.
+The SSH TUI keeps its own colours.
+
+## The Audit Log
+
+Every change to the server is recorded: who made it (the Soft Serve user,
+or anonymous, and the Outpost login when it came through Outpost's
+gateway), the interface it came through (`web`, `rest`, `mcp`, `ssh`, or
+`http` for git over HTTP), what was done to what (`repo.create icecream`,
+`issue.update icecream#12`, `ref.update` for each ref a push moves,
+`webhook.create`, `user.delete`, `settings.update` and so on), and when.
+Secrets such as webhook secrets, token values and credentials in URLs are
+never recorded.
+
+Server admins read it on the web view at `/-/admin/audit`, or through the
+REST API:
+
+```sh
+curl -H "Authorization: Token $TOKEN" "http://localhost:23232/v1/audit?page=2&per_page=100"
+```
+
+The log is kept in the server's database, and entries outlive the users
+who made them.
 
 ## The Soft Serve TUI
 

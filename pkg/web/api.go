@@ -12,9 +12,10 @@ import (
 	"strings"
 
 	"charm.land/log/v2"
+	"github.com/charmbracelet/soft-serve/pkg/audit"
 	"github.com/charmbracelet/soft-serve/pkg/backend"
-	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/ops"
+	"github.com/charmbracelet/soft-serve/pkg/proto"
 )
 
 // The REST API: JSON under /v1, described by /v1/openapi.json. Reading is
@@ -44,12 +45,33 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
+	r = r.WithContext(audit.WithOrigin(r.Context(), audit.Origin{Interface: audit.REST, Gateway: c.outpostUser}))
+	if !safeMethod(r.Method) && proto.IsReadOnly(c.user) {
+		// Every change is refused by the service too; this answers any
+		// method that could change something before it is even routed.
+		writeAPIError(w, http.StatusForbidden, proto.ErrReadOnlyToken.Error())
+		return
+	}
+	if r.URL.Path == "/v1/audit" {
+		serveAudit(w, r, ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user)), c.user == nil)
+		return
+	}
 
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/repos"); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
 		svc := ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user))
 		if serveOps(w, r, svc, c.user == nil, strings.Trim(rest, "/")) {
 			return
 		}
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/issues"); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		svc := ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user))
+		serveIssuesByID(w, r, svc, c.user == nil, strings.Trim(rest, "/"))
+		return
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/pulls"); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		svc := ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user))
+		servePullsByID(w, r, svc, c.user == nil, strings.Trim(rest, "/"))
+		return
 	}
 	if serveAdmin(w, r, ops.NewLocal(backend.FromContext(r.Context()), ops.UserActor(c.user)), c.user == nil) {
 		return
@@ -66,8 +88,7 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	b := newBrowser(r.Context(), c.user, cloneBase(r, h.verifier), sshURL(config.FromContext(r.Context()), r))
-	b.owner = ownerFor(r.Context(), c.outpostEmail)
+	b := newCallerBrowser(r, c, h.verifier)
 	if e := r.URL.Query().Get("owner_email"); e != "" {
 		b.owner = ownerFor(r.Context(), e)
 	}
@@ -142,6 +163,11 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeAPIError(w, http.StatusNotFound, "not found")
 	}
+}
+
+// safeMethod reports whether an HTTP method only reads.
+func safeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
 // apiDiffOpts reads how a diff is asked for: ignore_whitespace=true, and

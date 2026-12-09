@@ -9,9 +9,9 @@ exec soft serve &
 ensureserverrunning SSH_PORT
 ensureserverrunning HTTP_PORT
 
-soft token create 'admin'
+soft token create --write 'admin'
 soft user create bar --key "$USER1_AUTHORIZED_KEY"
-usoft token create 'cli'
+usoft token create --write 'cli'
 cp stdout tokenfile
 envfile SOFT_SERVE_TOKEN=tokenfile
 env SOFT_SERVE_REMOTE=http://localhost:$HTTP_PORT

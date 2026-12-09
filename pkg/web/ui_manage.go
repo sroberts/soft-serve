@@ -68,6 +68,31 @@ var notices = map[string]string{
 	"hook-deleted":   "Webhook deleted.",
 	"redelivered":    "Delivery sent again.",
 
+	"issue-created":   "Issue created.",
+	"issue-saved":     "Issue saved.",
+	"issue-deleted":   "Issue deleted.",
+	"comment-added":   "Comment added.",
+	"comment-saved":   "Comment saved.",
+	"comment-deleted": "Comment deleted.",
+	"key-saved":       "Issue key changed.",
+	"label-created":   "Label added.",
+	"label-deleted":   "Label deleted.",
+	"project-created": "Project added.",
+	"project-saved":   "Project saved.",
+	"project-deleted": "Project deleted.",
+	"cycle-created":   "Cycle added.",
+	"cycle-saved":     "Cycle saved.",
+	"cycle-deleted":   "Cycle deleted.",
+
+	"pull-opened":     "Pull request opened.",
+	"pull-saved":      "Pull request saved.",
+	"pull-merged":     "Pull request merged.",
+	"pull-closed":     "Pull request closed.",
+	"pull-open":       "Pull request open for review.",
+	"pull-draft":      "Pull request made a draft.",
+	"review-added":    "Review added.",
+	"pull-rule-saved": "Merge rule saved.",
+
 	"key-added":        "SSH key added.",
 	"key-removed":      "SSH key removed.",
 	"token-deleted":    "Access token deleted.",
@@ -95,7 +120,7 @@ func isFormAction(action string) bool {
 	case "settings", "rename", "sync", "delete", "refs/delete", "access/add", "access/remove", "webhooks":
 		return true
 	}
-	return strings.HasPrefix(action, "webhooks/")
+	return strings.HasPrefix(action, "webhooks/") || strings.HasPrefix(action, "issues/") || strings.HasPrefix(action, "pulls/")
 }
 
 // canWrite reports whether an access level lets its holder change a
@@ -257,6 +282,15 @@ func (h uiHandler) newRepo(w http.ResponseWriter, r *http.Request, b *browser, p
 			AutoSync:    checked(f, "auto_sync"),
 			LFS:         checked(f, "lfs"),
 		}
+		if d.Source == "mirror" {
+			// A mirror's project name and description are the remote's;
+			// the form hides them, so anything typed before switching to
+			// a mirror is left out.
+			d.ProjectName, d.Description = "", ""
+		}
+		if d.Source == "" && d.Name == "" {
+			err = ops.Invalid("give the repository a name")
+		}
 		opts := ops.CreateRepo{
 			Name:        d.Name,
 			ProjectName: d.ProjectName,
@@ -264,9 +298,10 @@ func (h uiHandler) newRepo(w http.ResponseWriter, r *http.Request, b *browser, p
 			Private:     d.Private,
 			Hidden:      d.Hidden,
 		}
-		switch d.Source {
-		case "":
-		case "fork", "mirror":
+		switch {
+		case err != nil:
+		case d.Source == "":
+		case d.Source == "fork" || d.Source == "mirror":
 			if d.Remote == "" {
 				err = ops.Invalid("give the address to import from")
 				break
@@ -563,15 +598,26 @@ func (h uiHandler) collab(w http.ResponseWriter, r *http.Request, b *browser, p 
 	f, err := readForm(w, r)
 	username := strings.TrimSpace(f.Get("username"))
 	if err == nil {
-		done := "collab-added"
+		dest := withDone(repoURL(p.Repo.Name, "access", "", ""), "collab-added")
 		if op == "remove" {
-			done = "collab-removed"
+			// Removing is one step, so the page it lands on offers to add
+			// them back at the level they had.
+			level := ""
+			if cs, cerr := b.collaborators(r.Context(), p.Repo.Name); cerr == nil {
+				for _, c := range cs {
+					if c.Username == username {
+						level = c.Access
+					}
+				}
+			}
 			err = b.service().RemoveCollaborator(r.Context(), p.Repo.Name, username)
+			dest = withDone(repoURL(p.Repo.Name, "access", "", ""), "collab-removed") +
+				"&removed=" + url.QueryEscape(username) + "&level=" + url.QueryEscape(level)
 		} else {
 			err = b.service().AddCollaborator(r.Context(), p.Repo.Name, username, f.Get("access"))
 		}
 		if err == nil {
-			http.Redirect(w, r, withDone(repoURL(p.Repo.Name, "access", "", ""), done), http.StatusSeeOther)
+			http.Redirect(w, r, dest, http.StatusSeeOther)
 			return
 		}
 	}
@@ -586,6 +632,39 @@ func (h uiHandler) collab(w http.ResponseWriter, r *http.Request, b *browser, p 
 	d := &accessData{Collaborators: cs, Username: username, Level: f.Get("access")}
 	p.Data = d
 	h.renderForm(w, r, b, p, "access", err, func(m string) { d.Err = m })
+}
+
+// undoForm is a one-button form shown beside a notice that reverses the
+// change it describes.
+type undoForm struct {
+	Action string
+	Fields [][2]string
+	Label  string
+}
+
+// collabUndo is the notice and undo for a collaborator just removed, named
+// in the removed and level parameters. It names them only when they're a
+// real user who isn't a collaborator now and the level is one that can be
+// given, so a link can't make the page say something of its own.
+func collabUndo(r *http.Request, b *browser, repo string, cs []Collaborator) (string, *undoForm) {
+	q := r.URL.Query()
+	name, level := q.Get("removed"), q.Get("level")
+	if q.Get("done") != "collab-removed" || name == "" || !slices.Contains(accessLevels, level) {
+		return "", nil
+	}
+	for _, c := range cs {
+		if c.Username == name {
+			return "", nil
+		}
+	}
+	if u, err := b.be.User(r.Context(), name); err != nil || u == nil {
+		return "", nil
+	}
+	return name + " is no longer a collaborator.", &undoForm{
+		Action: repoURL(repo, "access/add", "", ""),
+		Fields: [][2]string{{"username", name}, {"access", level}},
+		Label:  "Add them back (" + accessLabel(level) + ")",
+	}
 }
 
 // --- Webhooks ---
@@ -880,6 +959,7 @@ var eventLabels = map[string]string{
 	"push":                         "Commits are pushed",
 	"repository":                   "The repository is renamed or deleted",
 	"repository_visibility_change": "The repository is made public or private",
+	"pull_request":                 "A pull request is opened, updated, reviewed, merged or closed",
 }
 
 func eventLabel(event string) string {

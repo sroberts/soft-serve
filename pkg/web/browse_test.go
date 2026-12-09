@@ -43,6 +43,7 @@ type fakeOutpost struct {
 	key     ed25519.PrivateKey
 	kid     string
 	issuer  string
+	service string
 	fetches atomic.Int32
 	// stall, when set, holds each key-set response until it's closed.
 	stall atomic.Pointer[chan struct{}]
@@ -55,7 +56,7 @@ func newFakeOutpost(t *testing.T) *fakeOutpost {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := &fakeOutpost{key: priv, kid: "k1", issuer: "https://outpost.example.ts.net"}
+	o := &fakeOutpost{key: priv, kid: "k1", issuer: "https://outpost.example.ts.net", service: "soft-serve"}
 	o.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		o.fetches.Add(1)
 		if c := o.stall.Load(); c != nil {
@@ -72,7 +73,7 @@ func newFakeOutpost(t *testing.T) *fakeOutpost {
 }
 
 func (o *fakeOutpost) verifier() *outpostVerifier {
-	return &outpostVerifier{issuer: o.issuer, jwksURL: o.srv.URL, client: o.srv.Client(), now: time.Now}
+	return &outpostVerifier{issuer: o.issuer, jwksURL: o.srv.URL, service: o.service, client: o.srv.Client(), now: time.Now}
 }
 
 // token signs an identity token for user at host, adjusted by edit.
@@ -80,7 +81,7 @@ func (o *fakeOutpost) token(t *testing.T, user, host string, edit func(*jwt.MapC
 	t.Helper()
 	now := time.Now()
 	c := jwt.MapClaims{
-		"iss": o.issuer, "aud": host, "sub": user, "groups": []string{},
+		"iss": o.issuer, "aud": host, "svc": o.service, "sub": user, "groups": []string{},
 		"iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
 	}
 	if edit != nil {
@@ -110,7 +111,7 @@ func newViewFixture(t *testing.T) *viewFixture {
 	is.NoErr(err)
 	_, err = be.CreateUser(ctx, "stranger", proto.UserOptions{})
 	is.NoErr(err)
-	tok, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour))
+	tok, err := be.CreateAccessToken(ctx, owner, "t", time.Now().Add(time.Hour), true)
 	is.NoErr(err)
 
 	pushFiles(t, filepath.Join(config.FromContext(ctx).DataPath, "repos", "group/open.git"), map[string]string{
@@ -263,14 +264,10 @@ func TestViewOutpostIdentity(t *testing.T) {
 	w = f.do(req{path: "/v1/repos", header: map[string]string{"X-Outpost-User": "owner"}})
 	is.Equal(repoNames(t, w), []string{"group/open"})
 
-	// X-Forwarded-Host is the client's to set, so it can't vouch for a
-	// token minted for another host.
-	w = f.do(req{path: "/v1/repos", identity: o.token(t, "owner", "other.example.ts.net", nil), header: map[string]string{"X-Forwarded-Host": "other.example.ts.net"}})
-	is.Equal(repoNames(t, w), []string{"group/open"})
-
 	// Tokens that don't verify are ignored.
 	bad := map[string]string{
-		"another host":  o.token(t, "owner", "other.example.ts.net", nil),
+		"other service": o.token(t, "owner", viewHost, func(c *jwt.MapClaims) { (*c)["svc"] = "other" }),
+		"no service":    o.token(t, "owner", viewHost, func(c *jwt.MapClaims) { delete(*c, "svc") }),
 		"expired":       o.token(t, "owner", viewHost, func(c *jwt.MapClaims) { (*c)["exp"] = time.Now().Add(-time.Minute).Unix() }),
 		"wrong issuer":  o.token(t, "owner", viewHost, func(c *jwt.MapClaims) { (*c)["iss"] = "https://evil.example" }),
 		"no expiry":     o.token(t, "owner", viewHost, func(c *jwt.MapClaims) { delete(*c, "exp") }),
@@ -377,6 +374,71 @@ func TestOutpostVerifierFetchDoesNotBlock(t *testing.T) {
 	}
 }
 
+// svc, not aud, says which service a token is for. Host is chosen by whoever
+// opens the connection, so a neighbour on the machine could address our port
+// by any name; and Tailscale can rename our node after we start, so the
+// right token may arrive at a Host we didn't expect.
+func TestOutpostIdentityChecksService(t *testing.T) {
+	o := newFakeOutpost(t)
+	v := o.verifier()
+	check := func(host, tok string) (string, error) {
+		t.Helper()
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		r.Host = host
+		r.Header.Set(outpostIdentityHeader, tok)
+		return v.verify(r)
+	}
+	other := func(c *jwt.MapClaims) { (*c)["svc"] = "neighbour" }
+	noSvc := func(c *jwt.MapClaims) { delete(*c, "svc") }
+
+	// A neighbour's token is refused even addressed to our host, with aud
+	// naming it too.
+	if _, err := check(viewHost, o.token(t, "owner", viewHost, other)); err == nil {
+		t.Error("a token for another service was accepted at our host")
+	}
+	if _, err := check(viewHost+":443", o.token(t, "owner", viewHost, other)); err == nil {
+		t.Error("a token for another service was accepted at our host and port")
+	}
+	// A token naming no service is refused.
+	if _, err := check(viewHost, o.token(t, "owner", viewHost, noSvc)); err == nil {
+		t.Error("a token with no svc was accepted")
+	}
+	// Our own token is accepted whatever Host and aud say.
+	for _, tc := range []struct{ host, aud string }{
+		{viewHost, viewHost},
+		{"soft-serve-1.example.ts.net", viewHost},
+		{"127.0.0.1:23232", "elsewhere.example"},
+		{"", ""},
+	} {
+		name, err := check(tc.host, o.token(t, "owner", tc.aud, nil))
+		if err != nil || name != "owner" {
+			t.Errorf("host %q, aud %q: got %q, %v; want owner", tc.host, tc.aud, name, err)
+		}
+	}
+}
+
+// Under the gateway, a missing OUTPOST_SERVICE is a misconfiguration: without
+// it no token could be told apart from a neighbour's.
+func TestGatewayNeedsService(t *testing.T) {
+	t.Setenv(outpostAuthEnv, "gateway")
+	t.Setenv(outpostIssuerEnv, "https://outpost.example.ts.net")
+	t.Setenv(outpostJWKSEnv, "http://127.0.0.1:1/jwks")
+	t.Setenv(outpostSvcEnv, "")
+	if _, err := newOutpostVerifier(); err == nil {
+		t.Error("newOutpostVerifier started with no OUTPOST_SERVICE")
+	}
+	ctx := config.WithContext(context.Background(), config.DefaultConfig())
+	if _, err := NewHTTPServer(ctx); err == nil {
+		t.Error("NewHTTPServer started with no OUTPOST_SERVICE")
+	}
+
+	t.Setenv(outpostSvcEnv, "soft-serve")
+	v, err := newOutpostVerifier()
+	if err != nil || v == nil || v.service != "soft-serve" {
+		t.Errorf("newOutpostVerifier = %+v, %v; want one for soft-serve", v, err)
+	}
+}
+
 func TestNoGatewayTrustsNoIdentity(t *testing.T) {
 	is := is.New(t)
 	t.Setenv(outpostAuthEnv, "")
@@ -408,13 +470,16 @@ func TestViewContent(t *testing.T) {
 	get("/v1/repos/group/open", &repo)
 	is.Equal(repo.DefaultBranch, "main")
 	is.Equal(repo.Description, "An open one")
-	// Behind the gateway git over HTTPS can't authenticate, so only SSH is
-	// offered; without it, HTTPS is.
-	is.Equal(repo.Clone.HTTPS, "")
+	// Behind the gateway, git over HTTPS sends an Outpost access token, and
+	// the clone URLs say how; without it, no setup is needed.
+	is.Equal(repo.Clone.HTTPS, "http://"+viewHost+"/group/open.git")
+	is.Equal(repo.Clone.HTTPSSetup, `git config --global http.http://`+viewHost+`/.extraHeader "Outpost-Token: <your token>"`)
 	direct := &viewFixture{handler: newRouter(f.ctx, nil)}
 	w := direct.do(req{path: "/v1/repos/group/open"})
+	repo = RepoInfo{}
 	is.NoErr(json.Unmarshal(w.Body.Bytes(), &repo))
 	is.Equal(repo.Clone.HTTPS, "http://"+viewHost+"/group/open.git")
+	is.Equal(repo.Clone.HTTPSSetup, "")
 
 	var tree Tree
 	get("/v1/repos/group/open/-/tree?path=src", &tree)
@@ -526,7 +591,7 @@ func TestPages(t *testing.T) {
 	is.True(!strings.Contains(file, "Back to top"))
 	commit := f.do(req{path: "/group/open/-/commits"}).Body.String()
 	is.Equal(strings.Count(commit, "<h1"), 1)
-	is.True(strings.Contains(commit, `aria-current="page">Commits</a>`))
+	is.True(strings.Contains(commit, `aria-current="page"><svg class="ic ic-commit"`))
 
 	// A directory opened as a file, and the reverse, redirect.
 	is.Equal(f.do(req{path: "/group/open/-/blob?path=src"}).Code, http.StatusFound)
@@ -626,12 +691,33 @@ func TestMCP(t *testing.T) {
 	t.Setenv("OUTPOST_STORAGE_DIR", t.TempDir()) // behind Outpost: Host isn't localhost
 	f.handler = newRouter(f.ctx, f.outpost.verifier())
 
+	// With the default config, nothing that changes anything is offered.
 	_, out := call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
 	tools, _ := out["result"].(map[string]any)["tools"].([]any)
-	is.Equal(len(tools), 16)
+	is.Equal(len(tools), 16+len(issueReadToolNames)+len(pullReadToolNames))
 	for _, tl := range tools {
 		ann := tl.(map[string]any)["annotations"].(map[string]any)
 		is.Equal(ann["readOnlyHint"], true)
+	}
+
+	config.FromContext(f.ctx).HTTP.MCPWrites = true
+	_, out = call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+	tools, _ = out["result"].(map[string]any)["tools"].([]any)
+	is.Equal(len(tools), 16+len(issueReadToolNames)+len(issueWriteToolNames)+len(pullReadToolNames)+len(pullWriteToolNames))
+	// Only the issue and pull request tools that change something are
+	// marked so; deleting an issue and merging are the destructive ones.
+	writes := map[string]bool{
+		"create_issue": true, "update_issue": true, "comment_on_issue": true, "edit_issue_comment": true, "create_issue_label": true, "delete_issue": true,
+		"create_issue_project": true, "update_issue_project": true, "create_issue_cycle": true, "update_issue_cycle": true,
+		"open_pull_request": true, "update_pull_request": true, "comment_on_pull_request": true, "edit_pull_request_comment": true,
+		"review_pull_request": true, "merge_pull_request": true,
+	}
+	for _, tl := range tools {
+		name := tl.(map[string]any)["name"].(string)
+		ann := tl.(map[string]any)["annotations"].(map[string]any)
+		ro, _ := ann["readOnlyHint"].(bool)
+		is.Equal(ro, !writes[name])
+		is.Equal(ann["destructiveHint"], name == "delete_issue" || name == "merge_pull_request")
 	}
 
 	res := tool("read_file", `{"repo":"group/open","path":"src/main.go"}`, nil)

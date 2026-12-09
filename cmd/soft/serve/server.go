@@ -189,7 +189,7 @@ func (s *Server) Start() error {
 	// optionally start the SSH server
 	if s.Config.SSH.Enabled {
 		errg.Go(func() error {
-			s.logger.Print("Starting SSH server", "addr", s.Config.SSH.ListenAddr)
+			s.logger.Info("Starting SSH server", "addr", s.Config.SSH.ListenAddr)
 			if err := s.SSHServer.ListenAndServe(); !errors.Is(err, ssh.ErrServerClosed) {
 				return err
 			}
@@ -200,7 +200,7 @@ func (s *Server) Start() error {
 	// optionally start the git daemon
 	if s.Config.Git.Enabled {
 		errg.Go(func() error {
-			s.logger.Print("Starting Git daemon", "addr", s.Config.Git.ListenAddr)
+			s.logger.Info("Starting Git daemon", "addr", s.Config.Git.ListenAddr)
 			if err := s.GitDaemon.ListenAndServe(); !errors.Is(err, daemon.ErrServerClosed) {
 				return err
 			}
@@ -211,7 +211,7 @@ func (s *Server) Start() error {
 	// optionally start the HTTP server
 	if s.Config.HTTP.Enabled {
 		errg.Go(func() error {
-			s.logger.Print("Starting HTTP server", "addr", s.Config.HTTP.ListenAddr)
+			s.logger.Info("Starting HTTP server", "addr", s.Config.HTTP.ListenAddr)
 			if err := s.HTTPServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 				return err
 			}
@@ -222,7 +222,7 @@ func (s *Server) Start() error {
 	// optionally start the Stats server
 	if s.Config.Stats.Enabled {
 		errg.Go(func() error {
-			s.logger.Print("Starting Stats server", "addr", s.Config.Stats.ListenAddr)
+			s.logger.Info("Starting Stats server", "addr", s.Config.Stats.ListenAddr)
 			if err := s.StatsServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 				return err
 			}

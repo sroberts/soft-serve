@@ -1,19 +1,62 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 name: nightly
+
+# A build of every push to main, for trying a change before it's released.
+# It runs the release build (scripts/release-build.sh) under a version from
+# git describe, such as v0.15.0-2-g55b30c7, and keeps the six archives and
+# checksums.txt as this run's artifact for 30 days. Nothing is tagged or
+# released. It needs nothing but GITHUB_TOKEN.
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
 
 jobs:
   nightly:
-    uses: charmbracelet/meta/.github/workflows/nightly.yml@main
-    secrets:
-      docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
-      docker_token: ${{ secrets.DOCKERHUB_TOKEN }}
-      goreleaser_key: ${{ secrets.GORELEASER_KEY }}
-      macos_sign_p12: ${{ secrets.MACOS_SIGN_P12 }}
-      macos_sign_password: ${{ secrets.MACOS_SIGN_PASSWORD }}
-      macos_notary_issuer_id: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
-      macos_notary_key_id: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-      macos_notary_key: ${{ secrets.MACOS_NOTARY_KEY }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Name the build
+        id: version
+        run: |
+          # With no release tag to describe from, name it v0.0.0-g<sha>.
+          version=$(git describe --tags --match 'v*.*.*' 2>/dev/null) ||
+            version="v0.0.0-g$(git rev-parse --short HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/release-build.sh "$VERSION" dist
+      - name: Check the version it reports
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tar xzf "dist/soft-serve_${VERSION#v}_linux_amd64.tar.gz" -C "$RUNNER_TEMP"
+          got=$("$RUNNER_TEMP/soft-serve_${VERSION#v}_linux_amd64/soft" --version)
+          echo "$got"
+          case $got in *"$VERSION (${GITHUB_SHA:0:7})"*) ;; *) echo "expected $VERSION (${GITHUB_SHA:0:7})" >&2; exit 1 ;; esac
+      - name: Keep the archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: soft-serve_${{ steps.version.outputs.version }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error

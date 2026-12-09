@@ -215,7 +215,7 @@ var forgeableServices = []string{"git-upload-pack", "git-receive-pack", "git-upl
 // see a bypass.
 func lfsTestRouter(ctx context.Context) *mux.Router {
 	router := mux.NewRouter()
-	GitController(ctx, router)
+	GitController(ctx, router, nil)
 	return router
 }
 
@@ -287,7 +287,7 @@ func TestLFSLockCreateRejectsForgedServiceParam(t *testing.T) {
 	// An authenticated user with no more than read access to the repository.
 	attacker, err := be.CreateUser(ctx, "attacker", proto.UserOptions{})
 	is.NoErr(err)
-	token, err := be.CreateAccessToken(ctx, attacker, "test", time.Time{})
+	token, err := be.CreateAccessToken(ctx, attacker, "test", time.Time{}, true)
 	is.NoErr(err)
 
 	router := lfsTestRouter(ctx)
@@ -360,7 +360,7 @@ func TestLFSWriteStillWorksForAuthorizedUser(t *testing.T) {
 	is.NoErr(err)
 	repo, err := be.CreateRepository(ctx, "owner-repo", owner, proto.RepositoryOptions{})
 	is.NoErr(err)
-	token, err := be.CreateAccessToken(ctx, owner, "test", time.Time{})
+	token, err := be.CreateAccessToken(ctx, owner, "test", time.Time{}, true)
 	is.NoErr(err)
 
 	router := lfsTestRouter(ctx)
